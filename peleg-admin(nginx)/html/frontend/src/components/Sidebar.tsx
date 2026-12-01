@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
+import { usePermission } from '../contexts/PermissionsContext'
 import { AdminIcon, ChartIcon, DashboardIcon, LoginIcon, LogoutIcon, LogsIcon, SettingsIcon, UsersIcon } from './icons'
 
 type SidebarProps = {
@@ -17,6 +18,7 @@ const navItems = [
 
 export function Sidebar({ isAuthed, onLogout }: SidebarProps) {
   const location = useLocation()
+  const canViewAnalytics = usePermission('players.view')
   const isActive = (path: string) => path === '/' ? location.pathname === '/' : location.pathname.startsWith(path)
 
   return (
@@ -28,7 +30,7 @@ export function Sidebar({ isAuthed, onLogout }: SidebarProps) {
       </div>
 
       <nav className="flex-1 py-5 px-3 overflow-y-auto">
-        {navItems.map(({ path, label, icon: Icon }) => (
+        {navItems.filter(item => item.path !== '/stats' || canViewAnalytics).map(({ path, label, icon: Icon }) => (
           <Link
             key={path}
             to={path}

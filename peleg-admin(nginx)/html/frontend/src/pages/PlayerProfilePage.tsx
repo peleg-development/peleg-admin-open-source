@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiDelete, apiGet, apiPost, apiPut } from '../api/http'
+import { usePermission } from '../contexts/PermissionsContext'
 import { Card, Table } from '../components'
 
 type PlayerProfile = {
@@ -33,7 +34,7 @@ type PelegHistoryItem = {
 
 type PelegSummary = {
   trust_score: number | null
-  warnings: PelegHistoryItem[]
+  warnings?: PelegHistoryItem[]
   admin_jail_history: PelegHistoryItem[]
   kick_history: PelegHistoryItem[]
   identifiers?: Record<string, string> | null
@@ -73,6 +74,16 @@ type WarningsResponse = { ok: boolean; items: Warning[] }
 type BansResponse = { ok: boolean; items: Ban[] }
 
 export function PlayerProfilePage() {
+  const canViewWarnings = usePermission('warnings.view')
+  const canCreateWarning = usePermission('warnings.create')
+  const canRevokeWarning = usePermission('warnings.revoke')
+  const canViewBans = usePermission('bans.view')
+  const canRevokeBan = usePermission('bans.revoke')
+  const canCreateBan = usePermission('bans.create')
+  const tempGrant = usePermission('bans.create.temporary')
+  const permanentGrant = usePermission('bans.create.permanent')
+  const canBanTemporarily = canCreateBan || tempGrant
+  const canBanPermanently = canCreateBan || permanentGrant
   const { license: param } = useParams()
   const license = param ? decodeURIComponent(param) : ''
 
@@ -115,8 +126,8 @@ export function PlayerProfilePage() {
     try {
       const [p, w, b] = await Promise.all([
         apiGet<ProfileResponse>(`v1/players/${encodeURIComponent(license)}`),
-        apiGet<WarningsResponse>(`v1/players/${encodeURIComponent(license)}/warnings`).catch(() => null),
-        apiGet<BansResponse>(`v1/players/${encodeURIComponent(license)}/bans`).catch(() => null),
+        canViewWarnings ? apiGet<WarningsResponse>(`v1/players/${encodeURIComponent(license)}/warnings`).catch(() => null) : null,
+        canViewBans ? apiGet<BansResponse>(`v1/players/${encodeURIComponent(license)}/bans`).catch(() => null) : null,
       ])
       setProfile(p)
       setWarnings(w)
@@ -139,7 +150,7 @@ export function PlayerProfilePage() {
     }
   }
 
-  useEffect(() => { load() }, [license])
+  useEffect(() => { load() }, [license, canViewWarnings, canViewBans])
 
   const updateJob = async () => {
     if (!jobName) return
@@ -196,9 +207,10 @@ export function PlayerProfilePage() {
   }
 
   const addBan = async () => {
-    if (!banReason) return
+    if (!banReason || (!canBanPermanently && !banExpires)) return
     try {
-      await apiPost(`v1/players/${encodeURIComponent(license)}/bans`, { reason: banReason, expires_at: banExpires || null })
+      const expiresAt = banExpires ? new Date(banExpires).toISOString() : null
+      await apiPost(`v1/players/${encodeURIComponent(license)}/bans`, { reason: banReason, expires_at: expiresAt })
       setBanReason('')
       setBanExpires('')
       load()
@@ -392,7 +404,7 @@ export function PlayerProfilePage() {
             </div>
           )}
           <div className="grid gap-4 lg:grid-cols-3">
-            <div>
+            {canViewWarnings && pelegSummary.warnings && <div>
               <h4 className="text-xs text-fg-muted mb-2">Peleg Warnings ({pelegSummary.warnings.length})</h4>
               <div className="space-y-2 max-h-40 overflow-y-auto">
                 {pelegSummary.warnings.length === 0 ? <div className="text-xs text-fg-faint">None</div> : pelegSummary.warnings.map((w, i) => (
@@ -402,7 +414,7 @@ export function PlayerProfilePage() {
                   </div>
                 ))}
               </div>
-            </div>
+            </div>}
             <div>
               <h4 className="text-xs text-fg-muted mb-2">Admin Jail ({pelegSummary.admin_jail_history.length})</h4>
               <div className="space-y-2 max-h-40 overflow-y-auto">
@@ -450,48 +462,48 @@ export function PlayerProfilePage() {
 
       {/* Warnings & Bans */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Warnings" headerAction={
+        {(canViewWarnings || canCreateWarning) && <Card title="Warnings" headerAction={canCreateWarning &&
           <div className="flex gap-2">
             <input value={warnReason} onChange={e => setWarnReason(e.target.value)} className="h-8 w-32 px-2 rounded bg-bg border border-border text-xs text-fg outline-none" placeholder="Reason" />
             <button onClick={addWarning} disabled={!warnReason} className="h-8 px-3 rounded bg-warning text-bg text-xs font-medium disabled:opacity-50">Add</button>
           </div>
         } noPadding>
-          <Table
+          {canViewWarnings && <Table
             columns={[
               { key: 'reason', header: 'Reason', render: (w: Warning) => <span className="text-fg">{w.reason}</span> },
               { key: 'date', header: 'Date', render: (w: Warning) => <span className="text-xs text-fg-faint">{w.created_at}</span> },
               { key: 'status', header: 'Status', render: (w: Warning) => w.revoked_at ? <span className="text-xs text-fg-faint">Revoked</span> : <span className="text-xs text-warning">Active</span> },
-              { key: 'action', header: '', className: 'text-right', render: (w: Warning) => !w.revoked_at && (
+              { key: 'action', header: '', className: 'text-right', render: (w: Warning) => canRevokeWarning && !w.revoked_at && (
                 <button onClick={() => revoke('warnings', w.warning_id)} className="text-xs text-error hover:underline">Revoke</button>
               )},
             ]}
             data={warnings?.items ?? []}
             keyExtractor={w => w.warning_id}
             emptyMessage="No warnings"
-          />
-        </Card>
+          />}
+        </Card>}
 
-        <Card title="Bans" headerAction={
+        {(canViewBans || canBanTemporarily || canBanPermanently) && <Card title="Bans" headerAction={(canBanTemporarily || canBanPermanently) &&
           <div className="flex gap-2">
             <input value={banReason} onChange={e => setBanReason(e.target.value)} className="h-8 w-24 px-2 rounded bg-bg border border-border text-xs text-fg outline-none" placeholder="Reason" />
-            <input value={banExpires} onChange={e => setBanExpires(e.target.value)} className="h-8 w-32 px-2 rounded bg-bg border border-border text-xs text-fg outline-none" placeholder="Expires (opt)" />
-            <button onClick={addBan} disabled={!banReason} className="h-8 px-3 rounded bg-error text-fg text-xs font-medium disabled:opacity-50">Ban</button>
+            {canBanTemporarily && <input type="datetime-local" value={banExpires} onChange={e => setBanExpires(e.target.value)} required={!canBanPermanently} aria-label={canBanPermanently ? 'Optional ban expiration' : 'Required ban expiration'} className="h-8 px-2 rounded bg-bg border border-border text-xs text-fg outline-none" />}
+            <button onClick={addBan} disabled={!banReason || (!canBanPermanently && !banExpires)} className="h-8 px-3 rounded bg-error text-fg text-xs font-medium disabled:opacity-50">{canBanPermanently && !banExpires ? 'Ban permanently' : 'Ban'}</button>
           </div>
         } noPadding>
-          <Table
+          {canViewBans && <Table
             columns={[
               { key: 'reason', header: 'Reason', render: (b: Ban) => <span className="text-fg">{b.reason}</span> },
               { key: 'expires', header: 'Expires', render: (b: Ban) => <span className="text-xs text-fg-faint">{b.expires_at ?? 'Never'}</span> },
               { key: 'status', header: 'Status', render: (b: Ban) => b.revoked_at ? <span className="text-xs text-fg-faint">Revoked</span> : <span className="text-xs text-error">Active</span> },
-              { key: 'action', header: '', className: 'text-right', render: (b: Ban) => !b.revoked_at && (
+              { key: 'action', header: '', className: 'text-right', render: (b: Ban) => canRevokeBan && !b.revoked_at && (
                 <button onClick={() => revoke('bans', b.ban_id)} className="text-xs text-error hover:underline">Revoke</button>
               )},
             ]}
             data={bans?.items ?? []}
             keyExtractor={b => b.ban_id}
             emptyMessage="No bans"
-          />
-        </Card>
+          />}
+        </Card>}
       </div>
     </div>
   )

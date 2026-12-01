@@ -64,8 +64,11 @@ const PlayerInventory: React.FC<PlayerInventoryProps> = ({
   const getItemKey = (item: any, idx: number) => String(item.id || item.name || idx);
 
   const openEditModal = (item: any) => {
-    setActiveItem(item);
-    setEditAmount(Number(item.count) || 1);
+    const itemName = item.name || item.item || item.id;
+    const total = displayItems.reduce((sum: number, entry: any) =>
+      (entry.name || entry.item || entry.id) === itemName ? sum + (Number(entry.count) || 0) : sum, 0);
+    setActiveItem({ ...item, count: total });
+    setEditAmount(total);
     setIsModalOpen(true);
   };
 
@@ -355,7 +358,7 @@ const PlayerInventory: React.FC<PlayerInventoryProps> = ({
             <div className="p-4 space-y-4">
               <div className="bg-[#252a32] rounded p-3 border border-[#2f333d]">
                 <div className="flex items-center justify-between text-[13px] mb-1">
-                  <span className="text-[#6b7280]">Current Amount</span>
+                  <span className="text-[#6b7280]">Total across slots</span>
                   <span className="text-white font-medium">{activeItem.count}</span>
                 </div>
                 <div className="flex items-center justify-between text-[13px]">

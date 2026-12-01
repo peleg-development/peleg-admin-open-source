@@ -68,18 +68,10 @@ RegisterNetEvent('peleg-admin:client:staffChatMessage', function(messageData)
     })
 end)
 
-RegisterNetEvent('peleg-admin:client:adminReportMessage', function(reportId, messageData)
-    local senderType = messageData and messageData.senderType or 'player'
-    local messageType = senderType == 'admin' and 'staff' or senderType
-    SendNUIMessage({
-        action = 'reportMessage',
-        reportId = tonumber(reportId) or 0,
-        sender = messageData and messageData.sender or 'System',
-        senderId = 0,
-        message = messageData and messageData.message or '',
-        timestamp = messageData and messageData.timestamp or os.date('!%Y-%m-%dT%H:%M:%SZ'),
-        type = messageType
-    })
+RegisterNetEvent('peleg-admin:client:reportChanged', function(reportId, report, message, firstMessageId)
+    if source ~= 65535 then return end
+    SendNUIMessage({ action = 'reportChanged', reportId = reportId, report = report, message = message,
+        firstMessageId = firstMessageId })
 end)
 
 RegisterNUICallback('reportChatSend', function(data, cb)

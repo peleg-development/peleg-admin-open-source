@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet } from '../api/http'
+import { usePermission } from '../contexts/PermissionsContext'
 import { Card, CardGrid, KpiCard, Table } from '../components'
 import { ActivityIcon, ServerIcon, UsersIcon } from '../components/icons'
 
@@ -12,6 +13,7 @@ type OnlinePlayer = { player_source: number; license: string; name: string; ping
 type OnlinePlayersResponse = { ok: boolean; items: OnlinePlayer[] }
 
 export function DashboardPage() {
+  const canViewProfile = usePermission('players.view')
   const [ping, setPing] = useState<PingResponse | null>(null)
   const [me, setMe] = useState<MeResponse | null>(null)
   const [players, setPlayers] = useState<PlayersResponse | null>(null)
@@ -50,7 +52,7 @@ export function DashboardPage() {
       </div>
     )},
     { key: 'cid', header: 'Citizen ID', render: (p: PlayerItem) => <span className="text-xs font-mono">{p.citizenid ?? '—'}</span> },
-    { key: 'action', header: '', className: 'text-right', render: (p: PlayerItem) => (
+    { key: 'action', header: '', className: 'text-right', render: (p: PlayerItem) => canViewProfile && (
       <Link to={`/players/${encodeURIComponent(p.license ?? p.identifier)}`} className="text-xs text-accent hover:underline">View →</Link>
     )},
   ]

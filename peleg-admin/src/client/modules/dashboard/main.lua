@@ -150,99 +150,40 @@ end)
 
 
 
-RegisterNetEvent('peleg-admin:client:clearArea', function(areaSize, adminCoords)
+RegisterNetEvent('peleg-admin:client:clearArea', function(areaSize, adminCoords, kind)
+    if source ~= 65535 then return end
     local playerPed = PlayerPedId()
-    local playerCoords = GetEntityCoords(playerPed)
-    
-    -- Use admin coords if provided, otherwise use player coords
-    local centerCoords = adminCoords or playerCoords
-    
+    local center = adminCoords or GetEntityCoords(playerPed)
+    local pools = {
+        vehicles = { enumerate = EnumerateVehicles, delete = DeleteVehicle },
+        peds = { enumerate = EnumeratePeds, delete = DeletePed },
+        objects = { enumerate = EnumerateObjects, delete = DeleteObject },
+    }
+
     CreateThread(function()
-        local deletedCount = 0
-        
-        if areaSize >= 999999 then
-            -- Clear entire map on client side
-            
-            -- Clear all vehicles
-            for vehicle in EnumerateVehicles() do
-                if DoesEntityExist(vehicle) then
-                    -- Don't delete the player's current vehicle
-                    if vehicle ~= GetVehiclePedIsIn(playerPed, false) then
-                        SetEntityAsMissionEntity(vehicle, true, true)
-                        DeleteVehicle(vehicle)
-                        deletedCount = deletedCount + 1
+        local deleted = 0
+        for entityKind, pool in pairs(pools) do
+            if not kind or kind == 'all' or kind == entityKind then
+                for entity in pool.enumerate() do
+                    if DoesEntityExist(entity) and (areaSize >= 999999 or #(center - GetEntityCoords(entity)) <= areaSize) then
+                        local protected = false
+                        if entityKind == 'peds' then
+                            protected = entity == playerPed or IsPedAPlayer(entity)
+                        elseif entityKind == 'vehicles' then
+                            local driver = GetPedInVehicleSeat(entity, -1)
+                            protected = entity == GetVehiclePedIsIn(playerPed, false) or (driver ~= 0 and IsPedAPlayer(driver))
+                        end
+                        if not protected then
+                            SetEntityAsMissionEntity(entity, true, true)
+                            pool.delete(entity)
+                            deleted = deleted + 1
+                        end
                     end
+                    Wait(0)
                 end
-                Wait(0)
-            end
-            
-            -- Clear all peds (except players and player ped)
-            for ped in EnumeratePeds() do
-                if DoesEntityExist(ped) and ped ~= playerPed and not IsPedAPlayer(ped) then
-                    SetEntityAsMissionEntity(ped, true, true)
-                    DeletePed(ped)
-                    deletedCount = deletedCount + 1
-                end
-                Wait(0)
-            end
-            
-            -- Clear all objects
-            for object in EnumerateObjects() do
-                if DoesEntityExist(object) then
-                    SetEntityAsMissionEntity(object, true, true)
-                    DeleteObject(object)
-                    deletedCount = deletedCount + 1
-                end
-                Wait(0)
-            end
-            
-        else
-            -- Clear specific area
-            
-            -- Clear vehicles in area
-            for vehicle in EnumerateVehicles() do
-                if DoesEntityExist(vehicle) then
-                    local vehicleCoords = GetEntityCoords(vehicle)
-                    local distance = #(centerCoords - vehicleCoords)
-                    if distance <= areaSize and vehicle ~= GetVehiclePedIsIn(playerPed, false) then
-                        SetEntityAsMissionEntity(vehicle, true, true)
-                        DeleteVehicle(vehicle)
-                        deletedCount = deletedCount + 1
-                    end
-                end
-                Wait(0)
-            end
-            
-            -- Clear peds in area
-            for ped in EnumeratePeds() do
-                if DoesEntityExist(ped) and ped ~= playerPed and not IsPedAPlayer(ped) then
-                    local pedCoords = GetEntityCoords(ped)
-                    local distance = #(centerCoords - pedCoords)
-                    if distance <= areaSize then
-                        SetEntityAsMissionEntity(ped, true, true)
-                        DeletePed(ped)
-                        deletedCount = deletedCount + 1
-                    end
-                end
-                Wait(0)
-            end
-            
-            -- Clear objects in area
-            for object in EnumerateObjects() do
-                if DoesEntityExist(object) then
-                    local objectCoords = GetEntityCoords(object)
-                    local distance = #(centerCoords - objectCoords)
-                    if distance <= areaSize then
-                        SetEntityAsMissionEntity(object, true, true)
-                        DeleteObject(object)
-                        deletedCount = deletedCount + 1
-                    end
-                end
-                Wait(0)
             end
         end
-        
-        print("Client cleared " .. deletedCount .. " entities")
+        print("Client cleared " .. deleted .. " entities")
     end)
 end)
 

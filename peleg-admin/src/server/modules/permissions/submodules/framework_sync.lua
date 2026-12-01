@@ -1,154 +1,187 @@
----@param value any
----@return string
-local function normalize_group_value(value)
-    return tostring(value or ''):gsub("^%s+", ""):gsub("%s+$", ""):lower()
-end
-
----@param playerId number
----@return boolean
-local function apply_framework_group_for_player(playerId)
-    local src = tonumber(playerId)
-    if not src or src <= 0 then
-        return false
-    end
-
-    if not GetPlayerName(src) then
-        return false
-    end
-
-    if not Permissions or not Permissions.get_player_framework_group then
-        return false
-    end
-
-    local frameworkGroup, adminGroupName = Permissions.get_player_framework_group(src)
-    local targetGroup = normalize_group_value(frameworkGroup)
-    if targetGroup == '' then
-        return false
-    end
-
-    local currentGroup = ''
-    if Bridge and Bridge.GetFrameworkPermissionGroup then
-        local okCurrent, current = pcall(Bridge.GetFrameworkPermissionGroup, src)
-        if okCurrent then
-            currentGroup = normalize_group_value(current)
+-- Persist only grants this resource has made. A matching pre-existing grant belongs to its provider.
+local prefix = 'peleg:framework-grant:'
+local receipts = {}
+local handle = StartFindKvp(prefix)
+if handle and handle ~= -1 then
+    while true do
+        local key = FindKvp(handle)
+        if not key then break end
+        local ok, record = pcall(json.decode, GetResourceKvpString(key) or '')
+        if ok and type(record) == 'table' and record.group and record.account and record.identity and record.license then
+            receipts[key] = record
         end
     end
-
-    if currentGroup == targetGroup then
-        return true
-    end
-
-    if not Bridge or not Bridge.SetFrameworkPermissionGroup then
-        return false
-    end
-
-    local okApply, applied = pcall(Bridge.SetFrameworkPermissionGroup, src, frameworkGroup)
-    if okApply and applied == true then
-        print(("^2[INFO] Synced framework group for %s (%s): %s -> %s^7"):format(GetPlayerName(src) or 'unknown', tostring(src), tostring(adminGroupName or 'unknown'), tostring(frameworkGroup)))
-        return true
-    end
-
-    return false
+    EndFindKvp(handle)
 end
 
----@param playerId number
----@param attempts number|nil
----@param waitMs number|nil
----@return boolean
-local function sync_player_with_retries(playerId, attempts, waitMs)
-    local src = tonumber(playerId)
-    if not src or src <= 0 then
-        return false
+local function save(key, record)
+    if record then
+        SetResourceKvp(key, json.encode(record))
+    else
+        DeleteResourceKvp(key)
     end
+    receipts[key] = record
+end
 
-    local maxAttempts = tonumber(attempts) or 6
-    local delayMs = tonumber(waitMs) or 1000
+local function desiredGroup(entry)
+    if not entry then return nil end
+    local group = Permissions.normalize_framework_group(entry.frameworkGroup)
+    if group == '' then group = Permissions.resolve_default_framework_group(entry.group) end
+    return group ~= '' and group or nil
+end
 
-    for _ = 1, maxAttempts do
-        if apply_framework_group_for_player(src) then
-            return true
+-- ESX stores a single group per character. QB and vRP support individual membership changes.
+local function getRoleAccess(framework, src, license)
+    if framework == 'esx' then
+        local character = Bridge.GetFrameworkRoleIdentity and Bridge.GetFrameworkRoleIdentity(src)
+        if not character or character == '' then return end
+        local group = Bridge.GetFrameworkPermissionGroup(src)
+        if not group or group == '' then return end
+        return character, group, function(target)
+            return Bridge.GetFrameworkRoleIdentity(src) == character and Bridge.SetFrameworkPermissionGroup(src, target)
         end
-        Wait(delayMs)
     end
-
-    return false
+    if framework == 'vrp' then
+        if not vRP or not vRP.getUserId or not vRP.getUserGroups then return end
+        local userId = vRP.getUserId({ src })
+        if not userId then return end
+        local groups = vRP.getUserGroups({ userId })
+        if type(groups) ~= 'table' then return end
+        return tostring(userId), function(target) return groups[target] == true end, function(target, add)
+            if tostring(vRP.getUserId({ src })) ~= tostring(userId) then return false end
+            if add and not Bridge.CanAddFrameworkRole(target, groups) then return false end
+            local change = add and vRP.addUserGroup or vRP.removeUserGroup
+            if type(change) ~= 'function' then return false end
+            return change({ userId, target }) ~= false
+        end
+    end
+    if framework == 'qb' or framework == 'qbx' then
+        local core = exports['qb-core']:GetCoreObject().Functions
+        if not core.GetPlayer(src) or not core.HasPermission or not core.AddPermission or not core.RemovePermission then return end
+        return license, function(target)
+            return core.HasPermission(src, target) == true
+        end, function(target, add)
+            if GetPlayerIdentifierByType(src, 'license') ~= license then return false end
+            if add then return core.AddPermission(src, target) ~= false end
+            return core.RemovePermission(src, target) ~= false
+        end
+    end
 end
 
----@param playerId number
----@param delayMs number|nil
-local function queue_player_framework_sync(playerId, delayMs)
-    local src = tonumber(playerId)
-    if not src or src <= 0 then
-        return
-    end
-
-    local waitFor = tonumber(delayMs) or 0
-    CreateThread(function()
-        Wait(waitFor)
-        sync_player_with_retries(src, 8, 1000)
-    end)
+local function restoreStoredEsxGroup(record)
+    local affected = MySQL.update.await('UPDATE users SET `group` = ? WHERE identifier = ? AND `group` = ?',
+        { record.previous, record.identity, record.group })
+    return type(affected) == 'number'
 end
 
-AddEventHandler('playerJoining', function()
-    queue_player_framework_sync(source, 4000)
-end)
-
-AddEventHandler('QBCore:Server:PlayerLoaded', function(playerData)
-    local src = nil
-    if type(playerData) == 'table' and type(playerData.PlayerData) == 'table' then
-        src = tonumber(playerData.PlayerData.source)
-    elseif type(playerData) == 'number' then
-        src = tonumber(playerData)
+local function reconcilePlayer(framework, src, snapshot, online, tracked)
+    local license = GetPlayerIdentifierByType(src, 'license')
+    if not license then return end
+    local account, group
+    for _, identifier in ipairs(GetPlayerIdentifiers(src) or {}) do
+        if identifier:sub(1, 3) ~= 'ip:' and snapshot[identifier] then
+            account, group = identifier, desiredGroup(snapshot[identifier])
+            break
+        end
     end
-    if (not src or src <= 0) and source and source > 0 then
-        src = tonumber(source)
-    end
-    if src and src > 0 then
-        queue_player_framework_sync(src, 1000)
-    end
-end)
-
-AddEventHandler('esx:playerLoaded', function(playerId)
-    local src = tonumber(playerId)
-    if src and src > 0 then
-        queue_player_framework_sync(src, 1000)
-    end
-end)
-
-AddEventHandler('onResourceStart', function(resourceName)
-    if resourceName ~= GetCurrentResourceName() then
-        return
-    end
-
-    CreateThread(function()
-        Wait(6000)
-        local players = GetPlayers() or {}
-        for _, playerId in ipairs(players) do
-            local parsedPlayerId = tonumber(playerId)
-            if parsedPlayerId and parsedPlayerId > 0 then
-                sync_player_with_retries(parsedPlayerId, 5, 750)
+    if not group and not tracked[license] then return end
+    local identity, current, change = getRoleAccess(framework, src, license)
+    if not identity or GetPlayerIdentifierByType(src, 'license') ~= license then return end
+    local key = prefix .. framework .. ':' .. identity
+    online[key] = true
+    local record = receipts[key]
+    local single = framework == 'esx'
+    if not single and group == 'user' then group = nil end
+    if record and record.group ~= group then
+        if not record.suppressed then
+            if single and not restoreStoredEsxGroup(record) then return end
+            if single and current == record.group then
+                if not change(record.previous) then return end
+                current = record.previous
+            elseif not single and current(record.group) then
+                if not change(record.group, false) then return end
             end
         end
-    end)
-end)
-
-RegisterNetEvent('peleg-admin:server:syncFrameworkGroups', function(targetId)
-    local src = tonumber(source) or 0
-    if src ~= 0 and not Permissions.has_permission(src, 'admin.admins.manage') then
-        TriggerClientEvent('peleg-admin:client:notify', src, 'You do not have permission to sync framework groups.', 'error')
+        save(key, nil)
+        record = nil
+    end
+    if not group then return end
+    if record and record.account ~= account then
+        record.account = account
+        save(key, record)
+    end
+    if record and record.suppressed then return end
+    local present = single and current == group or (not single and current(group))
+    if present then return end
+    if record and single and current ~= record.previous then
+        -- Another provider explicitly changed this character's role. Preserve that decision.
+        record.suppressed = true
+        save(key, record)
         return
     end
-
-    local parsedTarget = tonumber(targetId)
-    if parsedTarget and parsedTarget > 0 then
-        sync_player_with_retries(parsedTarget, 6, 1000)
-        return
+    if not record and single and current ~= 'user' then return end
+    local creating = not record
+    if creating then
+        record = { framework = framework, license = license, identity = identity, account = account,
+            group = group, previous = single and current or nil }
+        -- Journal before granting so a resource restart between the two operations can be retried.
+        save(key, record)
     end
+    if record.offlineRestored then
+        record.offlineRestored = nil
+        save(key, record)
+    end
+    if not change(group, true) and creating then save(key, nil) end
+end
 
-    for _, playerId in ipairs(GetPlayers() or {}) do
-        local parsedPlayerId = tonumber(playerId)
-        if parsedPlayerId and parsedPlayerId > 0 then
-            sync_player_with_retries(parsedPlayerId, 5, 750)
+local function reconcileSnapshot(snapshot)
+    local framework = Bridge.GetActiveFrameworkName()
+    local online, tracked = {}, {}
+    for _, record in pairs(receipts) do tracked[record.license] = true end
+    for _, player in ipairs(GetPlayers()) do
+        local ok, err = pcall(reconcilePlayer, framework, tonumber(player), snapshot, online, tracked)
+        if not ok then lib.print.error('Framework grant reconciliation failed: ' .. tostring(err)) end
+    end
+    if framework ~= 'esx' then return end
+    for key, record in pairs(receipts) do
+        if record.framework == 'esx' and not online[key] and not record.offlineRestored and not record.suppressed
+            and desiredGroup(snapshot[record.account]) ~= record.group then
+            -- Compare-and-set protects external changes. Keep the receipt until the character loads, since
+            -- another resource may have loaded the previous group into memory while this query was pending.
+            if restoreStoredEsxGroup(record) then
+                record.offlineRestored = true
+                save(key, record)
+            end
         end
     end
+end
+
+local pendingSnapshot
+local running = false
+
+function Permissions.reconcile_framework_roles(snapshot)
+    pendingSnapshot = snapshot
+    if running then return end
+    running = true
+    CreateThread(function()
+        while pendingSnapshot do
+            local current = pendingSnapshot
+            pendingSnapshot = nil
+            local ok, err = pcall(reconcileSnapshot, current)
+            if not ok then lib.print.error('Framework role reconciliation failed: ' .. tostring(err)) end
+        end
+        running = false
+    end)
+end
+
+local lastManualRefresh
+
+-- Scheduled refreshes, including the first one after restart, cover joining and disconnected players.
+RegisterNetEvent('peleg-admin:server:syncFrameworkGroups', function()
+    local src = tonumber(source) or 0
+    if src ~= 0 and not Permissions.has_permission(src, 'admin.admins.manage') then return end
+    local now = GetGameTimer()
+    if running or (lastManualRefresh and now >= lastManualRefresh and now - lastManualRefresh < 5000) then return end
+    lastManualRefresh = now
+    Permissions.refresh_admin_assignments()
 end)

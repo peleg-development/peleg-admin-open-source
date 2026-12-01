@@ -465,15 +465,7 @@ Citizen.CreateThread(function()
         end
         local identifier = args[1]
         local group = args[2]
-        local allowed = src == 0
-        if not allowed and Permissions.can_manage_admin(src, identifier) then
-            for _, entry in pairs(Permissions.get_admin_groups()) do
-                if entry.name == group then
-                    allowed = Permissions.can_manage_group(src, entry)
-                    break
-                end
-            end
-        end
+        local allowed = src == 0 or (Permissions.can_manage_admin(src, identifier) and Permissions.can_manage_stored_group(src, group))
         local success = allowed and Permissions.add_admin(identifier, group)
         if src > 0 then
             if success then
@@ -496,7 +488,8 @@ Citizen.CreateThread(function()
             return
         end
         local identifier = args[1]
-        local success = (src == 0 or Permissions.can_manage_admin(src, identifier)) and Permissions.remove_admin(identifier)
+        local allowed, groupId = Permissions.can_manage_admin(src, identifier)
+        local success = (src == 0 or (allowed and groupId)) and Permissions.remove_admin(identifier, groupId)
         if src > 0 then
             if success then
                 TriggerClientEvent('peleg-admin:client:notify', src, 'Admin removed successfully', 'success')

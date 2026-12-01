@@ -43,7 +43,7 @@ final class PlayersController
             ], 401);
         }
 
-        if (!Authorization::can('players.view')) {
+        if (!Authorization::can('players.list') && !Authorization::can('players.view')) {
             return Response::json([
                 'ok' => false,
                 'error' => 'forbidden',

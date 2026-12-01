@@ -812,6 +812,11 @@ end
 
 ---@param playerId number
 ---@return string
+function Bridge.GetFrameworkRoleIdentity(playerId)
+    local xPlayer = getXPlayer(playerId)
+    return xPlayer and getXPlayerIdentifier(xPlayer) or nil
+end
+
 function Bridge.GetFrameworkPermissionGroup(playerId)
     if not playerId then return '' end
     local xPlayer = getXPlayer(playerId)

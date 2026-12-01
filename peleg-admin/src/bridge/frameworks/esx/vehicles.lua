@@ -356,8 +356,8 @@ local function resolveStoredEsxIdentifier(value)
         end
 
         local charRow = Database.fetchSingle(
-            "SELECT identifier FROM users WHERE identifier LIKE ? ORDER BY identifier ASC LIMIT 1",
-            { ('char%%:%s'):format(queryValue) }
+            "SELECT identifier FROM users WHERE identifier REGEXP '^char[0-9]+:' AND SUBSTRING(identifier, LOCATE(':', identifier) + 1) = ? ORDER BY identifier ASC LIMIT 1",
+            { queryValue }
         )
         return trimVehicleLookupValue(charRow and charRow.identifier)
     end
@@ -850,35 +850,11 @@ end
 ---@param isOffline boolean Whether this is an offline operation
 ---@return boolean, string
 function Bridge.DeleteVehicleForPlayer(targetId, vehicleId, vehiclePlate, isOffline)
-    if not targetId or (not vehicleId and not vehiclePlate) then
-        return false, "Invalid input data"
-    end
-
-    local numericVehicleId = tonumber(vehicleId)
-    local trimmedPlate = trimVehicleLookupValue(vehiclePlate)
-
-    if numericVehicleId and numericVehicleId > 0 then
-        local result = Database.execute("DELETE FROM owned_vehicles WHERE id = ?", { numericVehicleId })
-        local succeeded = didDatabaseWriteSucceed(result)
-        return succeeded, succeeded and "Vehicle deleted successfully" or "Failed to delete vehicle"
-    end
-
-    if trimmedPlate == '' then
-        return false, "Invalid vehicle plate"
-    end
-
-    local vehicleRow = Database.fetchSingle(
-        "SELECT id FROM owned_vehicles WHERE UPPER(TRIM(plate)) = UPPER(?) LIMIT 1",
-        { trimmedPlate }
-    )
-
-    if not vehicleRow or not vehicleRow.id then
-        return false, "Vehicle not found"
-    end
-
-    local result = Database.execute("DELETE FROM owned_vehicles WHERE id = ?", { vehicleRow.id })
-    local succeeded = didDatabaseWriteSucceed(result)
-    return succeeded, succeeded and "Vehicle deleted successfully" or "Failed to delete vehicle"
+    local owners = getEsxVehicleOwnerCandidates(targetId, isOffline)
+    if #owners == 0 then return false, 'Vehicle owner not found' end
+    local placeholders = ('?,'):rep(#owners):sub(1, -2)
+    return Database.DeleteOwnedVehicleRow('owned_vehicles', 'plate', 'owner IN (' .. placeholders .. ')',
+        owners, vehicleId, vehiclePlate)
 end
 
 --- Update a player's vehicle plate (ESX Framework).

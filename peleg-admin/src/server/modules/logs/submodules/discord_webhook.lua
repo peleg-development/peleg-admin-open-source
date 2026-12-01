@@ -1,14 +1,12 @@
 ---@class DiscordWebhook
 DiscordWebhook = {}
 
-/**
- * Send a Discord webhook message
- * @param actionType string - The type of action (e.g., 'Ban', 'Kick', etc.)
- * @param adminName string - Name of the admin performing the action
- * @param targetName string - Name of the target player (if applicable)
- * @param reason string - Reason for the action
- * @param additionalData table - Additional data to include in the embed
- */
+--- Send a Discord webhook message
+--- @param actionType string - The type of action (e.g., 'Ban', 'Kick', etc.)
+--- @param adminName string - Name of the admin performing the action
+--- @param targetName string - Name of the target player (if applicable)
+--- @param reason string - Reason for the action
+--- @param additionalData table - Additional data to include in the embed
 function DiscordWebhook.Send(actionType, adminName, targetName, reason, additionalData)
     if not SvConfig.Discord.Enabled then
         return
@@ -191,14 +189,12 @@ function DiscordWebhook.Send(actionType, adminName, targetName, reason, addition
     end, 'POST', payloadJson, { ['Content-Type'] = 'application/json' })
 end
 
-/**
- * Log admin action with proper formatting
- * @param actionType string - The type of action
- * @param adminId number - Admin player ID
- * @param targetId number - Target player ID (optional)
- * @param reason string - Reason for action (optional)
- * @param additionalData table - Additional data (optional)
- */
+--- Log admin action with proper formatting
+--- @param actionType string - The type of action
+--- @param adminId number - Admin player ID
+--- @param targetId number - Target player ID (optional)
+--- @param reason string - Reason for action (optional)
+--- @param additionalData table - Additional data (optional)
 function DiscordWebhook.LogAction(actionType, adminId, targetId, reason, additionalData)
     if not SvConfig.Discord.Enabled then
         return
@@ -221,14 +217,12 @@ function DiscordWebhook.LogAction(actionType, adminId, targetId, reason, additio
     DiscordWebhook.Send(actionType, adminName, targetName, reason, additionalData)
 end
 
-/**
- * Log admin action with string identifiers instead of player IDs
- * @param actionType string - The type of action
- * @param adminIdentifier string - Admin identifier
- * @param targetIdentifier string - Target identifier (optional)
- * @param reason string - Reason for action (optional)
- * @param additionalData table - Additional data (optional)
- */
+--- Log admin action with string identifiers instead of player IDs
+--- @param actionType string - The type of action
+--- @param adminIdentifier string - Admin identifier
+--- @param targetIdentifier string - Target identifier (optional)
+--- @param reason string - Reason for action (optional)
+--- @param additionalData table - Additional data (optional)
 function DiscordWebhook.LogActionByIdentifier(actionType, adminIdentifier, targetIdentifier, reason, additionalData)
     if not SvConfig.Discord.Enabled then
         return
@@ -353,33 +347,27 @@ function DiscordWebhook.LogActionByIdentifier(actionType, adminIdentifier, targe
     DiscordWebhook.Send(actionType, adminName, targetName, reason, additionalData)
 end
 
-/**
- * Log server action (no specific target)
- * @param actionType string - The type of action
- * @param adminId number - Admin player ID
- * @param reason string - Reason for action (optional)
- * @param additionalData table - Additional data (optional)
- */
+--- Log server action (no specific target)
+--- @param actionType string - The type of action
+--- @param adminId number - Admin player ID
+--- @param reason string - Reason for action (optional)
+--- @param additionalData table - Additional data (optional)
 function DiscordWebhook.LogServerAction(actionType, adminId, reason, additionalData)
     DiscordWebhook.LogAction(actionType, adminId, nil, reason, additionalData)
 end
 
-/**
- * Log self action (admin performing action on themselves)
- * @param actionType string - The type of action
- * @param adminId number - Admin player ID
- * @param reason string - Reason for action (optional)
- * @param additionalData table - Additional data (optional)
- */
+--- Log self action (admin performing action on themselves)
+--- @param actionType string - The type of action
+--- @param adminId number - Admin player ID
+--- @param reason string - Reason for action (optional)
+--- @param additionalData table - Additional data (optional)
 function DiscordWebhook.LogSelfAction(actionType, adminId, reason, additionalData)
     local adminName = GetPlayerName(adminId) or "Unknown Admin"
     DiscordWebhook.Send(actionType, adminName, adminName, reason, additionalData)
 end
 
-/**
- * Test Discord webhook functionality
- * @param actionType string - Action type to test
- */
+--- Test Discord webhook functionality
+--- @param actionType string - Action type to test
 function DiscordWebhook.TestWebhook(actionType)
     if not SvConfig.Discord.Enabled then
         print("^1[ERROR] Discord webhooks are disabled^7")

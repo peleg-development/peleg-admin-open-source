@@ -643,6 +643,26 @@ function Database.scalar(query, params, callback)
     return awaitOxmysql("scalar", query, params)
 end
 
+-- Each framework supplies its own fixed table, plate column and owner predicate.
+function Database.DeleteOwnedVehicleRow(tableName, plateColumn, ownerCondition, params, vehicleId, vehiclePlate)
+    local plate = type(vehiclePlate) == 'string' and vehiclePlate:match('^%s*(.-)%s*$') or ''
+    local id = vehicleId == nil and 0 or math.tointeger(tonumber(vehicleId))
+    if not id or id < 0 or (id == 0 and plate == '') or #plate > 64 then
+        return false, 'Invalid vehicle'
+    end
+    local query = ('DELETE FROM `%s` WHERE (%s)'):format(tableName, ownerCondition)
+    if id > 0 then
+        query = query .. ' AND id = ?'
+        params[#params + 1] = id
+    end
+    if plate ~= '' then
+        query = query .. (' AND UPPER(TRIM(`%s`)) = UPPER(?)'):format(plateColumn)
+        params[#params + 1] = plate
+    end
+    local deleted = MySQL.update.await(query .. ' LIMIT 1', params) == 1
+    return deleted, deleted and 'Vehicle deleted successfully' or 'Vehicle not found for this player'
+end
+
 function Database.close()
     print("^2[INFO] Database connection closed^7")
     return true

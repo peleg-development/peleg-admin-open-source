@@ -17,11 +17,9 @@ local function GetPlayerIdentifierByType(playerId, idType)
     return nil
 end
 
-/**
- * Get player name from identifier
- * @param identifier string - Player identifier
- * @return string - Player name or "Unknown Player"
- */
+--- Get player name from identifier.
+---@param identifier string
+---@return string
 function GetPlayerNameFromIdentifier(identifier)
     if not identifier or identifier == "" then
         return "Unknown Player"
@@ -1224,11 +1222,12 @@ function Events.Initialize()
             return
         end
 
-        local targetId = tonumber(playerId) or source
-        local cleanItemName = tostring(itemName or ''):gsub("^%s+", ""):gsub("%s+$", "")
-        local cleanAmount = math.max(1, tonumber(amount) or 1)
+        local targetId = playerId == nil and source or math.tointeger(tonumber(playerId) or 0)
+        local cleanItemName = type(itemName) == 'string' and itemName:match('^%s*(.-)%s*$') or ''
+        local cleanAmount = Bridge.ParseItemAmount(amount == nil and 1 or amount, 1)
 
-        if cleanItemName == '' then
+        if not targetId or targetId <= 0 or not GetPlayerName(targetId) or not cleanAmount
+            or cleanItemName == '' or #cleanItemName > 128 then
             cb({status = "error", message = "Invalid parameters"})
             return
         end

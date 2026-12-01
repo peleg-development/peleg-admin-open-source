@@ -57,7 +57,7 @@ const Reports: React.FC = () => {
       sender: typeof raw?.sender === 'string' && raw.sender !== '' ? raw.sender : 'System',
       senderId: Number(raw?.senderId ?? 0),
       message: typeof raw?.message === 'string' ? raw.message : '',
-      timestamp: typeof raw?.timestamp === 'string' ? raw.timestamp : new Date().toISOString(),
+      timestamp: typeof raw?.timestamp === 'string' ? raw.timestamp : new Date(Number(raw?.timestamp || 0) * 1000).toISOString(),
       type: normalizedType,
     };
   };
@@ -133,8 +133,18 @@ const Reports: React.FC = () => {
         setReports(Array.isArray(data.reports) ? data.reports.map(normalizeReport) : []);
       }
       
-      if (data.action === 'reportMessage' && data.reportId === selectedReport?.id) {
-        setChatMessages(prev => [...prev, normalizeChatMessage(data)]);
+      if (data.action === 'reportChanged') {
+        setReports(previous => {
+          const others = previous.filter(report => report.id !== data.reportId);
+          if (!data.report || !data.message) return others;
+          const update = normalizeReport(data.report);
+          const message = normalizeChatMessage(data.message);
+          const current = previous.find(report => report.id === data.reportId);
+          const retained = (current?.messages || []).filter(entry =>
+            entry.id >= data.firstMessageId && entry.id < message.id);
+          update.messages = [...retained, message];
+          return [...others, update].sort((left, right) => right.timestamp.localeCompare(left.timestamp));
+        });
       }
       
       if (data.action === 'staffChatMessage') {

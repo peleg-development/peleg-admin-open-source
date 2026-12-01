@@ -485,7 +485,7 @@ if IsDuplicityVersion() and not PelegAdminMedical.txAdminMedicalRegistered then
     PelegAdminMedical.txAdminMedicalRegistered = true
 
     local function handleTxAdminPlayerHealed(eventData)
-        if not getMedicalConfig().txAdminEnabled then
+        if (tonumber(source) or 0) > 0 or not getMedicalConfig().txAdminEnabled then
             return
         end
 
@@ -502,8 +502,8 @@ if IsDuplicityVersion() and not PelegAdminMedical.txAdminMedicalRegistered then
         end
     end
 
-    RegisterNetEvent('txAdmin:events:playerHealed', handleTxAdminPlayerHealed)
-    RegisterNetEvent('txAdmin:events:healedPlayer', handleTxAdminPlayerHealed)
+    AddEventHandler('txAdmin:events:playerHealed', handleTxAdminPlayerHealed)
+    AddEventHandler('txAdmin:events:healedPlayer', handleTxAdminPlayerHealed)
 end
 
 function Public.GiveKeys(plate)

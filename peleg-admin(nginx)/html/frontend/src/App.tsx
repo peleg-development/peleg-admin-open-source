@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { apiGet, apiPost } from './api/http'
 import { Layout } from './components'
+import { hasPermission, PermissionsContext } from './contexts/PermissionsContext'
 import { AdminsPage } from './pages/AdminsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
@@ -11,7 +12,7 @@ import { PlayersPage } from './pages/PlayersPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StatsPage } from './pages/StatsPage'
 
-type MeResponse = { ok: boolean; user?: { id: number; username: string; must_change_password?: boolean } }
+type MeResponse = { ok: boolean; user?: { id: number; username: string; must_change_password?: boolean }; permissions?: Record<string, boolean> }
 
 export function App() {
   const [me, setMe] = useState<MeResponse | null>(null)
@@ -56,18 +57,24 @@ export function App() {
   else if (path === '/settings') breadcrumbs.push({ label: 'Settings' })
   else breadcrumbs.push({ label: 'Overview' })
 
+  const grants = me.permissions ?? {}
+  const canViewProfile = hasPermission(grants, 'players.view')
+  const denied = <p role="alert">Your account does not have access to this page.</p>
+
   return (
+    <PermissionsContext.Provider value={grants}>
     <Layout isAuthed={isAuthed} onLogout={handleLogout} breadcrumbs={breadcrumbs}>
       <Routes>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/players" element={<PlayersPage />} />
-        <Route path="/players/:license" element={<PlayerProfilePage />} />
-        <Route path="/stats" element={<StatsPage />} />
+        <Route path="/players/:license" element={canViewProfile ? <PlayerProfilePage /> : denied} />
+        <Route path="/stats" element={canViewProfile ? <StatsPage /> : denied} />
         <Route path="/logs" element={<LogsPage />} />
         <Route path="/admins" element={<AdminsPage />} />
         <Route path="/settings/*" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>
+    </PermissionsContext.Provider>
   )
 }

@@ -111,7 +111,10 @@ final class BansController
         if (!AuthSession::isLoggedIn()) {
             return Response::json(['ok' => false, 'error' => 'unauthenticated'], 401);
         }
-        if (!Authorization::can('bans.create')) {
+        $allDurations = Authorization::can('bans.create');
+        $mayCreateTemporary = $allDurations || Authorization::can('bans.create.temporary');
+        $mayCreatePermanent = $allDurations || Authorization::can('bans.create.permanent');
+        if (!$mayCreateTemporary && !$mayCreatePermanent) {
             return Response::json(['ok' => false, 'error' => 'forbidden'], 403);
         }
 
@@ -123,20 +126,28 @@ final class BansController
         $license = isset($params['license']) ? trim((string)$params['license']) : '';
         $data = $request->json();
         $reason = is_array($data) && isset($data['reason']) && is_string($data['reason']) ? trim($data['reason']) : '';
-        $expiresAt = is_array($data) && isset($data['expires_at']) && is_string($data['expires_at']) ? trim($data['expires_at']) : null;
+        $expiresAt = $data['expires_at'] ?? null;
 
-        if ($license === '' || $reason === '') {
+        if ($license === '' || $reason === '' || ($expiresAt !== null && !is_string($expiresAt))) {
             return Response::json(['ok' => false, 'error' => 'validation_error'], 422);
         }
 
         $expiresTs = null;
-        if (is_string($expiresAt) && $expiresAt !== '') {
-            $parsed = strtotime($expiresAt);
-            if ($parsed === false) {
+        if ($expiresAt !== null && trim($expiresAt) !== '') {
+            if (!$mayCreateTemporary) {
+                return Response::json(['ok' => false, 'error' => 'forbidden'], 403);
+            }
+            $parsed = strtotime(trim($expiresAt));
+            $date = date_parse(trim($expiresAt));
+            if ($parsed === false || $parsed <= time() || $date['warning_count'] || $date['error_count']
+                || (int)gmdate('Y', $parsed) > 9999) {
                 return Response::json(['ok' => false, 'error' => 'validation_error'], 422);
             }
             $expiresTs = $parsed;
+        } elseif (!$mayCreatePermanent) {
+            return Response::json(['ok' => false, 'error' => 'forbidden'], 403);
         }
+        $expiresAt = $expiresTs === null ? null : gmdate('Y-m-d H:i:s', $expiresTs);
 
         try {
             $pdo = $this->app->db();

@@ -28,17 +28,6 @@ local function trimQBVehicleLookupValue(value)
     return tostring(value)
 end
 
----@param value any
----@return number|nil
-local function toQBVehicleNumber(value)
-    local parsed = tonumber(value)
-    if parsed then
-        return parsed
-    end
-
-    return nil
-end
-
 ---@param result any
 ---@return boolean
 local function didQBVehicleDatabaseWriteSucceed(result)
@@ -540,64 +529,5 @@ end
 ---@param isOffline boolean Whether this is an offline operation
 ---@return boolean, string
 function Bridge.DeleteVehicleForPlayer(targetId, vehicleId, vehiclePlate, isOffline)
-    if not targetId or (not vehicleId and not vehiclePlate) then
-        return false, "Invalid input data"
-    end
-
-    local numericVehicleId = toQBVehicleNumber(vehicleId)
-    local identifier = ""
-    local citizenid = ""
-    local query = ""
-    local params = {}
-    local result
-
-    -- Get player identifiers
-    if not isOffline then
-        local Player = QBCore.Functions.GetPlayer(tonumber(targetId))
-        if Player then
-            citizenid = Player.PlayerData.citizenid
-            identifier = Bridge.GetIdentifier(tonumber(targetId) or targetId) or ""
-        end
-    else
-        -- For offline players, assume targetId is the citizenid or identifier
-        if type(targetId) == "string" then
-            if string.find(targetId, "license:") then
-                identifier = targetId
-                -- Try to get citizenid from license
-                local playerResult = Database.fetchAll("SELECT citizenid FROM players WHERE license = ?", {identifier})
-                if playerResult and playerResult[1] then
-                    citizenid = playerResult[1].citizenid
-                end
-            else
-                citizenid = targetId
-                -- Try to get license from citizenid
-                local playerResult = Database.fetchAll("SELECT license FROM players WHERE citizenid = ?", {citizenid})
-                if playerResult and playerResult[1] then
-                    identifier = playerResult[1].license
-                end
-            end
-        end
-    end
-
-    if numericVehicleId and numericVehicleId > 0 then
-        query = "DELETE FROM player_vehicles WHERE id = ?"
-        params = { numericVehicleId }
-    else
-        query = "DELETE FROM player_vehicles WHERE plate = ? AND (citizenid = ? OR license = ?)"
-        params = { vehiclePlate, citizenid, identifier }
-    end
-    
-    result = Database.execute(query, params)
-    if didQBVehicleDatabaseWriteSucceed(result) then
-        return true, "Vehicle deleted successfully"
-    end
-
-    if not numericVehicleId or numericVehicleId <= 0 then
-        result = Database.execute("DELETE FROM player_vehicles WHERE plate = ?", { vehiclePlate })
-        if didQBVehicleDatabaseWriteSucceed(result) then
-            return true, "Vehicle deleted successfully"
-        end
-    end
-
-    return false, "Failed to delete vehicle"
+    return Bridge.DeleteQbOwnedVehicle(targetId, vehicleId, vehiclePlate, isOffline, QBCore.Functions.GetPlayer)
 end

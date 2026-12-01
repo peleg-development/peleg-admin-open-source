@@ -30,6 +30,29 @@ local function normalize_group_key(value)
     return raw:gsub("[%s%-%_]", "")
 end
 
+function Permissions.configured_group_grants(name)
+    local groups = (Config and Config.GroupPermissions) or {}
+    if type(groups[name]) == 'table' then return groups[name] end
+    local key = normalize_group_key(name)
+    for configuredName, grants in pairs(groups) do
+        if normalize_group_key(configuredName) == key and type(grants) == 'table' then return grants end
+    end
+    return {}
+end
+
+local function isAccountIdentifier(value)
+    return type(value) == 'string' and value ~= '' and #value <= 100
+        and not value:find('%c') and not value:lower():match('^%s*ip:')
+end
+
+function Permissions.account_identifiers(playerId)
+    local result = {}
+    for _, identifier in ipairs(GetPlayerIdentifiers(playerId) or {}) do
+        if isAccountIdentifier(identifier) then result[#result + 1] = identifier end
+    end
+    return result
+end
+
 local fallbackDefaultFrameworkGroups = {
     owner = "god",
     superadmin = "admin",
@@ -320,7 +343,7 @@ local function is_duty_exempt_permission(permission)
 end
 
 local function hasCachedPermission(playerId, permission)
-    for _, identifier in ipairs(GetPlayerIdentifiers(playerId)) do
+    for _, identifier in ipairs(Permissions.account_identifiers(playerId)) do
         local entry = permissionsCache[identifier]
         for _, grant in ipairs(entry and entry.permissions or {}) do
             if permission_matches(grant, permission) then return true end
@@ -456,7 +479,7 @@ function Permissions.can_delegate(playerId, grants)
     if playerId == 0 then return true end
 
     local callerGrants = {}
-    for _, identifier in ipairs(GetPlayerIdentifiers(playerId)) do
+    for _, identifier in ipairs(Permissions.account_identifiers(playerId)) do
         local entry = permissionsCache[identifier]
         for _, grant in ipairs(entry and entry.permissions or {}) do
             callerGrants[grant] = true
@@ -485,10 +508,34 @@ function Permissions.can_manage_group(playerId, group)
     return frameworkGroup == '' or frameworkGroup == 'user' or frameworkGroup == callerGroup
 end
 
+function Permissions.can_manage_stored_group(playerId, idOrName)
+    local query
+    if type(idOrName) == 'number' and math.tointeger(idOrName) and idOrName > 0 then
+        query = 'SELECT name, permissions, framework_group FROM admin_groups WHERE id = ?'
+    elseif type(idOrName) == 'string' and idOrName ~= '' and #idOrName <= 50 then
+        query = 'SELECT name, permissions, framework_group FROM admin_groups WHERE name = ?'
+    else
+        return false
+    end
+    local row = MySQL.single.await(query, { idOrName })
+    if not row then return false end
+    local grants = row.permissions
+    if type(grants) == 'string' then
+        local ok, decoded = pcall(json.decode, grants)
+        if not ok then return false end
+        grants = decoded
+    end
+    local mappedGroup = Permissions.normalize_framework_group(row.framework_group)
+    if mappedGroup == '' then mappedGroup = Permissions.resolve_default_framework_group(row.name) end
+    return Permissions.can_manage_group(playerId, { permissions = grants, frameworkGroup = mappedGroup })
+end
+
 function Permissions.can_manage_admin(playerId, identifier)
-    if type(identifier) ~= 'string' or identifier == '' or #identifier > 100 then return false end
-    local row = Database.fetchSingle('SELECT group_id FROM admin_users WHERE identifier = ?', { identifier })
-    return not row or Permissions.can_manage_group(playerId, adminGroups[tonumber(row.group_id)])
+    if not isAccountIdentifier(identifier) then return false end
+    local row = MySQL.single.await('SELECT group_id FROM admin_users WHERE identifier = ?', { identifier })
+    if not row then return true, nil end
+    local groupId = tonumber(row.group_id)
+    return Permissions.can_manage_stored_group(playerId, groupId), groupId
 end
 
 function Permissions.normalize_permission(permission)
@@ -503,7 +550,7 @@ end)
 function Permissions.get_permission_group(playerId)
     if not playerId then return nil end
     if playerId == 0 then return "admin" end
-    local identifiers = GetPlayerIdentifiers(playerId)
+    local identifiers = Permissions.account_identifiers(playerId)
     if not identifiers or #identifiers == 0 then return nil end
     for _, identifier in ipairs(identifiers) do
         local adminData = permissionsCache[identifier]
@@ -532,36 +579,11 @@ function Permissions.get_permission_group(playerId)
 end
 
 ---@param groupName string
----@return table|nil
-local function find_admin_group_by_name(groupName)
-    if type(groupName) ~= "string" or groupName == "" then
-        return nil
-    end
-
-    local normalized = normalize_group_key(groupName)
-    for _, group in pairs(adminGroups) do
-        if type(group) == "table" and normalize_group_key(group.name) == normalized then
-            return group
-        end
-    end
-
-    return nil
-end
-
----@param groupName string
 ---@return string
 function Permissions.get_group_framework_group(groupName)
     local normalizedGroupName = trim_string(groupName)
     if normalizedGroupName == "" then
         return ""
-    end
-
-    local cachedGroup = find_admin_group_by_name(normalizedGroupName)
-    if cachedGroup then
-        local cachedFrameworkGroup = Permissions.normalize_framework_group(cachedGroup.frameworkGroup or cachedGroup.framework_group)
-        if cachedFrameworkGroup ~= "" then
-            return cachedFrameworkGroup
-        end
     end
 
     if Database then
@@ -637,23 +659,26 @@ end
 -- The web panel shares these tables and can change a role without restarting FiveM.
 function Permissions.refresh_admin_assignments()
     local admins = MySQL.query.await([[
-        SELECT au.identifier, ag.name AS group_name, ag.permissions
+        SELECT au.identifier, ag.name AS group_name, ag.permissions, ag.framework_group
         FROM admin_users au
         JOIN admin_groups ag ON au.group_id = ag.id
+        WHERE LOWER(TRIM(au.identifier)) NOT LIKE 'ip:%'
     ]])
     local current = {}
     for _, admin in ipairs(admins) do
         local ok, grants = pcall(json.decode, admin.permissions or '[]')
         current[admin.identifier] = {
             group = admin.group_name,
+            frameworkGroup = admin.framework_group,
             permissions = ok and type(grants) == 'table' and grants or {}
         }
     end
     permissionsCache = current
+    if Permissions.reconcile_framework_roles then Permissions.reconcile_framework_roles(current) end
 end
 
 function Permissions.add_admin(identifier, groupName)
-    if not identifier or not groupName then return false end
+    if not isAccountIdentifier(identifier) or not groupName then return false end
     if Database then
         local group = Database.fetchAll("SELECT id FROM admin_groups WHERE name = ?", { groupName })
         if not group or not group[1] then
@@ -682,10 +707,15 @@ function Permissions.add_admin(identifier, groupName)
     end
 end
 
-function Permissions.remove_admin(identifier)
-    if not identifier then return false end
+function Permissions.remove_admin(identifier, expectedGroupId)
+    if type(identifier) ~= 'string' or identifier == '' then return false end
     if Database then
-        Database.execute("DELETE FROM admin_users WHERE identifier = ?", { identifier })
+        local query, params = 'DELETE FROM admin_users WHERE identifier = ?', { identifier }
+        if expectedGroupId ~= nil then
+            query = query .. ' AND group_id = ?'
+            params[2] = expectedGroupId
+        end
+        if MySQL.update.await(query, params) ~= 1 then return false end
         permissionsCache[identifier] = nil
         print("^2[INFO] Admin removed successfully: " .. identifier .. "^7")
         return true
@@ -709,23 +739,12 @@ function Permissions.create_admin_group(name, permissions, color, frameworkGroup
             normalizedFrameworkGroup = Permissions.resolve_default_framework_group(name)
         end
 
-        Database.execute(
+        local affected = MySQL.update.await(
             "INSERT IGNORE INTO admin_groups (name, permissions, color, framework_group) VALUES (?, ?, ?, ?)",
             { name, permsJson, color, normalizedFrameworkGroup ~= "" and normalizedFrameworkGroup or nil }
         )
-        local result = Database.fetchAll("SELECT id, framework_group FROM admin_groups WHERE name = ?", { name })
-        if result and result[1] then
-            local storedFrameworkGroup = Permissions.normalize_framework_group(result[1].framework_group)
-            if storedFrameworkGroup == "" then
-                storedFrameworkGroup = normalizedFrameworkGroup
-            end
-            adminGroups[result[1].id] = {
-                name = name,
-                permissions = permissions,
-                color = color,
-                frameworkGroup = storedFrameworkGroup
-            }
-        end
+        if affected ~= 1 then return false end
+        Permissions.reload_permissions()
         print("^2[INFO] Admin group created: " .. name .. "^7")
         return true
     else
@@ -744,18 +763,11 @@ function Permissions.update_admin_group(groupId, name, permissions, color, frame
             normalizedFrameworkGroup = Permissions.resolve_default_framework_group(name)
         end
 
-        Database.execute(
+        local updated = pcall(MySQL.update.await,
             "UPDATE admin_groups SET name = ?, permissions = ?, color = ?, framework_group = ? WHERE id = ?",
             { name, permsJson, color, normalizedFrameworkGroup ~= "" and normalizedFrameworkGroup or nil, groupId }
         )
-
-        adminGroups[groupId] = {
-            name = name,
-            permissions = permissions,
-            color = color,
-            frameworkGroup = normalizedFrameworkGroup
-        }
-
+        if not updated then return false end
         Permissions.reload_permissions()
 
         print("^2[INFO] Admin group updated: " .. name .. "^7")
@@ -810,99 +822,57 @@ function Permissions.syncAdminUsersFromConfig()
     print("^3[DEBUG] Manually syncing admin users from config to database^7")
 
     local function findOrCreateGroup(groupName)
-        local normalizedGroupName = normalize_group_key(groupName)
+        local selectGroup = "SELECT id, name FROM admin_groups WHERE name = ?"
+        local group = MySQL.single.await(selectGroup, { groupName })
+        if group then return group end
 
-        for id, group in pairs(adminGroups) do
-            if type(group) == "table" and normalize_group_key(group.name) == normalizedGroupName then
-                return id, group
-            end
-        end
-
-        local existingGroup = Database.fetchSingle([[
-            SELECT id, name, permissions, color, framework_group
-            FROM admin_groups
+        -- Older configs use "superadmin" for the seeded "Super Admin" group.
+        local aliases = MySQL.query.await([[
+            SELECT id, name FROM admin_groups
             WHERE LOWER(REPLACE(REPLACE(REPLACE(name, ' ', ''), '-', ''), '_', '')) = ?
-            LIMIT 1
-        ]], { normalizedGroupName })
+            LIMIT 2
+        ]], { normalize_group_key(groupName) })
+        if #aliases > 1 then return nil end
+        if #aliases == 1 then return aliases[1] end
 
-        if existingGroup then
-            local groupData = {
-                name = existingGroup.name,
-                permissions = json.decode(existingGroup.permissions or "[]") or {},
-                color = existingGroup.color,
-                frameworkGroup = Permissions.normalize_framework_group(existingGroup.framework_group)
-            }
-            adminGroups[existingGroup.id] = groupData
-            return existingGroup.id, groupData
-        end
-
-        print("^3[DEBUG] Creating missing group: " .. tostring(groupName) .. "^7")
-        local permissions = (Config.GroupPermissions and Config.GroupPermissions[groupName]) or { "*" }
-        local defaultPerms = json.encode(permissions)
-        local groupColor = "purple"
         local frameworkGroup = Permissions.resolve_default_framework_group(groupName)
-
-        Database.execute([[
+        MySQL.update.await([[
             INSERT IGNORE INTO admin_groups (name, permissions, color, framework_group)
             VALUES (?, ?, ?, ?)
-        ]], { groupName, defaultPerms, groupColor, frameworkGroup ~= "" and frameworkGroup or nil })
-
-        local createdGroup = Database.fetchSingle([[
-            SELECT id, name, permissions, color, framework_group
-            FROM admin_groups
-            WHERE LOWER(REPLACE(REPLACE(REPLACE(name, ' ', ''), '-', ''), '_', '')) = ?
-            LIMIT 1
-        ]], { normalizedGroupName })
-
-        if not createdGroup then
-            return nil, nil
-        end
-
-        local groupData = {
-            name = createdGroup.name,
-            permissions = json.decode(createdGroup.permissions or "[]") or permissions,
-            color = createdGroup.color or groupColor,
-            frameworkGroup = Permissions.normalize_framework_group(createdGroup.framework_group)
-        }
-        if groupData.frameworkGroup == "" then
-            groupData.frameworkGroup = frameworkGroup
-        end
-
-        adminGroups[createdGroup.id] = groupData
-        print("^2[INFO] Created missing admin group: " .. createdGroup.name .. " (ID: " .. createdGroup.id .. ")^7")
-        return createdGroup.id, groupData
+        ]], { groupName, json.encode(Permissions.configured_group_grants(groupName)), "purple",
+            frameworkGroup ~= "" and frameworkGroup or nil })
+        return MySQL.single.await(selectGroup, { groupName })
     end
 
     for identifier, groupName in pairs(SvConfig.AdminUsers) do
-        print("^3[DEBUG] Processing admin: " .. identifier .. " -> " .. groupName .. "^7")
+        if isAccountIdentifier(identifier) then
+            print("^3[DEBUG] Processing admin: " .. identifier .. " -> " .. groupName .. "^7")
 
-        local existingAdmin = Database.fetchSingle("SELECT id FROM admin_users WHERE identifier = ? LIMIT 1", { identifier })
+            local existingAdmin = Database.fetchSingle("SELECT id FROM admin_users WHERE identifier = ? LIMIT 1", { identifier })
 
-        if not existingAdmin then
-            local groupId, groupData = findOrCreateGroup(groupName)
-            if not groupId then
-                print("^1[ERROR] Could not find or create group: " .. tostring(groupName) .. " for admin: " .. identifier .. "^7")
-            else
-                local success = Database.execute([[
-                    INSERT IGNORE INTO admin_users (identifier, group_id)
-                    VALUES (?, ?)
-                ]], { identifier, groupId })
-
-                if success then
-                    print("^2[INFO] Added admin user: " .. identifier .. " to group: " .. groupData.name .. "^7")
-                    permissionsCache[identifier] = {
-                        group = groupData.name,
-                        permissions = groupData.permissions or {}
-                    }
+            if not existingAdmin then
+                local group = findOrCreateGroup(groupName)
+                if not group then
+                    print("^1[ERROR] Could not find or create group: " .. tostring(groupName) .. " for admin: " .. identifier .. "^7")
                 else
-                    print("^1[ERROR] Failed to add admin user: " .. identifier .. " to group: " .. tostring(groupName) .. "^7")
+                    local affected = MySQL.update.await([[
+                        INSERT IGNORE INTO admin_users (identifier, group_id)
+                        VALUES (?, ?)
+                    ]], { identifier, group.id })
+
+                    if affected == 1 then
+                        print("^2[INFO] Added admin user: " .. identifier .. " to group: " .. group.name .. "^7")
+                    else
+                        print("^1[ERROR] Failed to add admin user: " .. identifier .. " to group: " .. tostring(groupName) .. "^7")
+                    end
                 end
+            else
+                print("^3[DEBUG] Admin user already exists: " .. identifier .. "^7")
             end
-        else
-            print("^3[DEBUG] Admin user already exists: " .. identifier .. "^7")
         end
     end
     
+    Permissions.reload_permissions()
     print("^2[INFO] Admin users sync completed^7")
     return true
 end

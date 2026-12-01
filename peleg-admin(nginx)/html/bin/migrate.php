@@ -21,14 +21,7 @@ if (!isset($config['db']) || !is_array($config['db'])) {
 }
 
 try {
-    $pdo = Connection::connect([
-        'host' => (string)($config['db']['host'] ?? ''),
-        'port' => (int)($config['db']['port'] ?? 3306),
-        'database' => (string)($config['db']['database'] ?? ''),
-        'username' => (string)($config['db']['username'] ?? ''),
-        'password' => (string)($config['db']['password'] ?? ''),
-        'charset' => (string)($config['db']['charset'] ?? 'utf8mb4'),
-    ]);
+    $pdo = Connection::connect($config['db']);
 } catch (Throwable $e) {
     fwrite(STDERR, "DB connection failed: " . $e->getMessage() . "\n");
     exit(1);

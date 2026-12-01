@@ -40,6 +40,7 @@ Peleg Admin is an MIT-licensed FiveM administration panel. It includes in-game p
 - Use exact grants such as `vehicle.spawn`, namespace grants such as `report.*`, and `*` for full access. Give staff only the permissions they need.
 - Keep the server config and web database config private. Both files are ignored by Git. For an existing installation, preserve your private server config and move any bootstrap admins from the old shared `Config.AdminUsers` into `SvConfig.AdminUsers`.
 - Back up the database before upgrading. Start the resource against a staging copy first, review custom roles, and test with an owner, a limited staff account, and a regular player.
+- Review existing staff groups for unintended `*` grants and former staff for elevated framework roles. New framework grants are recorded in the resource's persistent KVP storage for later revocation. Older assignments have no ownership record, so resolve them against your staff roster. Keep that storage when updating the resource.
 
 ## Guides
 

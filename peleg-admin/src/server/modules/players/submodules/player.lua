@@ -139,29 +139,28 @@ end)
 
 Callbacks.RegisterServerCallback('peleg-admin:updatePlayerItem', function(source, cb, targetId, itemName, newAmount)
     local src = source
-    if not Permissions.has_permission(src, 'item.view') then
+    local canGive = Permissions.has_permission(src, 'item.give')
+    local canRemove = Permissions.has_permission(src, 'item.remove')
+    if not canGive and not canRemove then
         TriggerClientEvent('peleg-admin:client:notify', src, 'No permission to edit inventory.', 'error')
         cb(false, 'Permission denied')
         return
     end
-    targetId = tonumber(targetId)
-    newAmount = tonumber(newAmount)
-    if not targetId or not GetPlayerName(targetId) or not itemName then
+    targetId = math.tointeger(tonumber(targetId) or 0)
+    newAmount = Bridge.ParseItemAmount(newAmount, 0)
+    if not newAmount or not targetId or targetId <= 0 or not GetPlayerName(targetId)
+        or type(itemName) ~= 'string' or not itemName:match('%S') or #itemName > 128 then
         cb(false, 'Invalid params')
         return
     end
-    if newAmount <= 0 then
-        local ok, err = Bridge.RemoveItem(targetId, itemName, math.huge)
-        cb(ok, ok and 'Item removed' or (err or 'Failed'))
-        return
-    end
-    -- Strategy: read current inventory, compute delta (add or remove)
-    local inv = Bridge.GetPlayerInventory(targetId) or {}
+    local inv = Bridge.GetPlayerInventory(targetId)
+    if type(inv) ~= 'table' then return cb(false, 'Inventory unavailable') end
     local current = 0
     for _, it in ipairs(inv) do
         if (it.name or it.item) == itemName then
-            current = tonumber(it.count or it.amount or 0) or 0
-            break
+            local count = Bridge.ParseItemAmount(it.count or it.amount, 0)
+            if not count then return cb(false, 'Invalid inventory count') end
+            current = current + count
         end
     end
     local delta = newAmount - current
@@ -169,9 +168,11 @@ Callbacks.RegisterServerCallback('peleg-admin:updatePlayerItem', function(source
         cb(true, 'No change')
         return
     elseif delta > 0 then
+        if not canGive then return cb(false, 'Permission denied') end
         local ok = Bridge.GiveItem(targetId, itemName, delta)
         cb(ok, ok and 'Quantity updated' or 'Failed to add items')
     else
+        if not canRemove then return cb(false, 'Permission denied') end
         local ok, err = Bridge.RemoveItem(targetId, itemName, math.abs(delta))
         cb(ok, ok and 'Quantity updated' or (err or 'Failed to remove items'))
     end
@@ -179,14 +180,15 @@ end)
 
 Callbacks.RegisterServerCallback('peleg-admin:removePlayerItem', function(source, cb, targetId, itemName, amount)
     local src = source
-    if not Permissions.has_permission(src, 'item.view') then
+    if not Permissions.has_permission(src, 'item.remove') then
         TriggerClientEvent('peleg-admin:client:notify', src, 'No permission to edit inventory.', 'error')
         cb(false, 'Permission denied')
         return
     end
-    targetId = tonumber(targetId)
-    amount = tonumber(amount)
-    if not targetId or not GetPlayerName(targetId) or not itemName or not amount then
+    targetId = math.tointeger(tonumber(targetId) or 0)
+    amount = Bridge.ParseItemAmount(amount, 1)
+    if not amount or not targetId or targetId <= 0 or not GetPlayerName(targetId)
+        or type(itemName) ~= 'string' or not itemName:match('%S') or #itemName > 128 then
         cb(false, 'Invalid params')
         return
     end

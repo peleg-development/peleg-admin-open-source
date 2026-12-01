@@ -62,7 +62,7 @@ CreateThread(function()
     --- @param cb fun(perms: table)
     Callbacks.RegisterServerCallback('peleg-admin:server:getMyPermissions', function(source, cb)
         local src = source
-        local identifiers = GetPlayerIdentifiers(src) or {}
+        local identifiers = Permissions.account_identifiers(src)
         local set = {}
         for _, ident in ipairs(identifiers) do
             local cached = permissionsCache and permissionsCache[ident]

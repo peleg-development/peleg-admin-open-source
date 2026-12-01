@@ -35,7 +35,7 @@ final class App
     }
 
     /**
-     * @return array{host:string,port:int,database:string,username:string,password:string,charset:string}
+     * @return array{host:string,port:int,database:string,username:string,password:string,charset:string,ssl_ca:string}
      */
     public function dbConfig(): array
     {
@@ -51,6 +51,7 @@ final class App
             'username' => (string)($db['username'] ?? ''),
             'password' => (string)($db['password'] ?? ''),
             'charset' => (string)($db['charset'] ?? 'utf8mb4'),
+            'ssl_ca' => (string)($db['ssl_ca'] ?? ''),
         ];
     }
 

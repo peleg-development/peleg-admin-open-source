@@ -25,27 +25,44 @@ final class DbConfigRepository
         }
 
         $decoded = json_decode($row['config_json'], true);
-        return is_array($decoded) ? $decoded : [];
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        // Older settings editors could choose arbitrary SQL objects. Only apply
+        // physical mappings saved through the owner-authorized endpoints.
+        $inventoryName = $decoded['inventory']['name'] ?? null;
+        foreach (['players', 'peleg', 'inventory'] as $section) {
+            $key = 'approved_' . $section . '_mapping';
+            $decoded[$section] = is_array($decoded[$key] ?? null) ? $decoded[$key] : [];
+            unset($decoded[$key]);
+        }
+        if (is_string($inventoryName)) {
+            $decoded['inventory']['name'] = $inventoryName;
+        }
+        return $decoded;
     }
 
     /**
-     * @param array<string, mixed> $config
+     * @param array<string, mixed> $sections Completed top-level sections owned by this operation.
      */
-    public function put(\PDO $pdo, int $serverId, array $config): void
+    public function putSections(\PDO $pdo, int $serverId, array $sections): void
     {
-        if (!Schema::tableExists($pdo, 'peleg_panel_config')) {
-            return;
+        $updates = [];
+        $params = [
+            ':sid' => $serverId,
+            ':json' => json_encode($sections, JSON_THROW_ON_ERROR),
+        ];
+        foreach (array_keys($sections) as $i => $key) {
+            $updates[] = ":path$i, JSON_EXTRACT(VALUES(config_json), :value_path$i)";
+            $params[":path$i"] = '$.' . $key;
+            $params[":value_path$i"] = '$.' . $key;
         }
-
-        $json = json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $stmt = $pdo->prepare(
             'INSERT INTO peleg_panel_config (server_id, version, config_json) VALUES (:sid, 1, :json) ' .
-            'ON DUPLICATE KEY UPDATE config_json = VALUES(config_json), updated_at = CURRENT_TIMESTAMP'
+            'ON DUPLICATE KEY UPDATE config_json = JSON_SET(config_json, ' . implode(', ', $updates) . ')'
         );
-        $stmt->execute([
-            ':sid' => $serverId,
-            ':json' => $json,
-        ]);
+        $stmt->execute($params);
     }
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { usePermission } from '../contexts/PermissionsContext'
 import { apiGet } from '../api/http'
 import { Card, Table } from '../components'
 import { SearchIcon } from '../components/icons'
@@ -47,6 +48,7 @@ function collectPlayerKeys(player: Player): string[] {
 }
 
 export function PlayersPage() {
+  const canViewProfile = usePermission('players.view')
   const [players, setPlayers] = useState<PlayersResponse | null>(null)
   const [online, setOnline] = useState<OnlineResponse | null>(null)
   const [search, setSearch] = useState('')
@@ -124,7 +126,7 @@ export function PlayersPage() {
       key: 'action',
       header: '',
       className: 'text-right',
-      render: (player: Player) => (
+      render: (player: Player) => canViewProfile && (
         <Link to={`/players/${encodeURIComponent(player.license ?? player.identifier)}`} className="text-xs text-accent hover:underline">
           View -&gt;
         </Link>

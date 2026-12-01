@@ -157,11 +157,12 @@ final class Permissions
 
         // txAdmin-style permission aliases.
         $aliases = [
-            'players.view' => ['player.list', 'player.info'],
+            'players.list' => ['player.list', 'player.info'],
+            'players.view' => ['player.info'],
             'players.online' => ['player.list'],
             'players.manage' => ['player.manage', 'player.edit'],
             'bans.view' => ['ban.view'],
-            'bans.create' => ['ban.add', 'ban.temp', 'ban.permanent', 'ban.offline'],
+            'bans.create' => ['ban.add'],
             'bans.revoke' => ['ban.remove'],
             'warnings.view' => ['player.warn', 'admin.warn'],
             'warnings.create' => ['player.warn', 'admin.warn'],
@@ -186,11 +187,21 @@ final class Permissions
         }
 
         if (isset($out['player.*']) && $out['player.*'] === true) {
+            $out['players.list'] = true;
             $out['players.view'] = true;
             $out['players.online'] = true;
         }
         if (!isset($out['bans.*']) && isset($out['ban.*']) && $out['ban.*'] === true) {
             $out['bans.*'] = true;
+        }
+        // The web panel writes by identifier, including when the player is offline.
+        if (isset($out['ban.offline'])) {
+            if (isset($out['ban.temp'])) {
+                $out['bans.create.temporary'] = true;
+            }
+            if (isset($out['ban.permanent'])) {
+                $out['bans.create.permanent'] = true;
+            }
         }
         if (!isset($out['warnings.*']) && isset($out['warning.*']) && $out['warning.*'] === true) {
             $out['warnings.*'] = true;

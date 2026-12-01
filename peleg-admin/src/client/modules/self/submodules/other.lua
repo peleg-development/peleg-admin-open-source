@@ -390,17 +390,17 @@ function SelfOptions.DeleteVehicle(vehicleNetId)
     local vehicle = 0
     local shouldNotify = not vehicleNetId
 
-    if vehicleNetId and tonumber(vehicleNetId) then
-        vehicle = NetworkGetEntityFromNetworkId(tonumber(vehicleNetId))
-    end
-
-    if vehicle == 0 or not DoesEntityExist(vehicle) then
+    if vehicleNetId ~= nil then
+        local networkId = math.tointeger(tonumber(vehicleNetId) or 0)
+        if not networkId or networkId < 1 or networkId > 65535 then return end
+        vehicle = NetworkGetEntityFromNetworkId(networkId)
+        if vehicle == 0 or not DoesEntityExist(vehicle) or GetEntityType(vehicle) ~= 2 then return end
+    else
         vehicle = GetVehiclePedIsIn(ped, false)
-    end
-
-    if vehicle == 0 or not DoesEntityExist(vehicle) then
-        local coords = GetEntityCoords(ped)
-        vehicle = GetClosestVehicle(coords.x, coords.y, coords.z, 10.0, 0, 70)
+        if vehicle == 0 or not DoesEntityExist(vehicle) then
+            local coords = GetEntityCoords(ped)
+            vehicle = GetClosestVehicle(coords.x, coords.y, coords.z, 10.0, 0, 70)
+        end
     end
 
     if vehicle == 0 or not DoesEntityExist(vehicle) then

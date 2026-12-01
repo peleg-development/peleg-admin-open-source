@@ -9,6 +9,7 @@ return [
         'username' => 'peleg_panel',
         'password' => '',
         'charset' => 'utf8mb4',
+        'ssl_ca' => '', // For a remote MySQL host, enter the path to its trusted CA certificate.
     ],
     'server' => ['id' => 1],
     'framework' => ['name' => 'qb'],

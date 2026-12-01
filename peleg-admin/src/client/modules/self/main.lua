@@ -147,86 +147,19 @@ RegisterNUICallback('teleportToWaypoint', function(data, cb)
     end)
 end)
 
-RegisterNUICallback('deleteAllVehicles', function(data, cb)
-    -- Reuse dashboard clear area with huge radius but only vehicles
-    local playerPed = PlayerPedId()
-    local coords = GetEntityCoords(playerPed)
-    local deleted = 0
-    CreateThread(function()
-        for vehicle in EnumerateVehicles() do
-            if DoesEntityExist(vehicle) and vehicle ~= GetVehiclePedIsIn(playerPed, false) then
-                SetEntityAsMissionEntity(vehicle, true, true)
-                DeleteVehicle(vehicle)
-                deleted = deleted + 1
-            end
-            Wait(0)
-        end
+local cleanupActions = {
+    deleteAllVehicles = 'vehicles',
+    deleteAllObjects = 'objects',
+    deleteAllPeds = 'peds',
+    deleteAllEntities = 'all',
+}
+for action, kind in pairs(cleanupActions) do
+    RegisterNUICallback(action, function(_, cb)
+        Callbacks.TriggerServerCallback('peleg-admin:requestLocalCleanup', function(success)
+            cb({ status = success and 'ok' or 'error' })
+        end, kind)
     end)
-    cb({ status = 'ok', deleted = deleted })
-end)
-
-RegisterNUICallback('deleteAllEntities', function(data, cb)
-    local playerPed = PlayerPedId()
-    local deleted = 0
-    CreateThread(function()
-        for vehicle in EnumerateVehicles() do
-            if DoesEntityExist(vehicle) and vehicle ~= GetVehiclePedIsIn(playerPed, false) then
-                SetEntityAsMissionEntity(vehicle, true, true)
-                DeleteVehicle(vehicle)
-                deleted = deleted + 1
-            end
-            Wait(0)
-        end
-        for ped in EnumeratePeds() do
-            if DoesEntityExist(ped) and ped ~= playerPed and not IsPedAPlayer(ped) then
-                SetEntityAsMissionEntity(ped, true, true)
-                DeletePed(ped)
-                deleted = deleted + 1
-            end
-            Wait(0)
-        end
-        for object in EnumerateObjects() do
-            if DoesEntityExist(object) then
-                SetEntityAsMissionEntity(object, true, true)
-                DeleteObject(object)
-                deleted = deleted + 1
-            end
-            Wait(0)
-        end
-    end)
-    cb({ status = 'ok', deleted = deleted })
-end)
-
-RegisterNUICallback('deleteAllObjects', function(data, cb)
-    local deleted = 0
-    CreateThread(function()
-        for object in EnumerateObjects() do
-            if DoesEntityExist(object) then
-                SetEntityAsMissionEntity(object, true, true)
-                DeleteObject(object)
-                deleted = deleted + 1
-            end
-            Wait(0)
-        end
-    end)
-    cb({ status = 'ok', deleted = deleted })
-end)
-
-RegisterNUICallback('deleteAllPeds', function(data, cb)
-    local playerPed = PlayerPedId()
-    local deleted = 0
-    CreateThread(function()
-        for ped in EnumeratePeds() do
-            if DoesEntityExist(ped) and ped ~= playerPed and not IsPedAPlayer(ped) then
-                SetEntityAsMissionEntity(ped, true, true)
-                DeletePed(ped)
-                deleted = deleted + 1
-            end
-            Wait(0)
-        end
-    end)
-    cb({ status = 'ok', deleted = deleted })
-end)
+end
 
 RegisterNUICallback('repairVehicle', function(data, cb)
     local targetId = data and tonumber(data.playerId) or nil
@@ -408,6 +341,7 @@ RegisterNetEvent('peleg-admin:client:spawnVehicle', function(model, withUpgrades
 end)
 
 RegisterNetEvent('peleg-admin:client:deleteVehicle', function(vehicleNetId)
+    if source ~= 65535 then return end
     SelfOptions.DeleteVehicle(vehicleNetId)
 end)
 

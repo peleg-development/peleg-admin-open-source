@@ -509,40 +509,11 @@ end
 ---@param isOffline boolean Whether this is an offline operation
 ---@return boolean, string
 function Bridge.DeleteVehicleForPlayer(targetId, vehicleId, vehiclePlate, isOffline)
-    if not targetId or (not vehicleId and not vehiclePlate) then
-        return false, "Invalid input data"
-    end
-
     local userId = resolveVehicleUserId(targetId, isOffline)
     local storage = resolveVehicleStorage()
-    local query = ""
-    local params = {}
-    local result
-
-    if not Database or not Database.execute then
-        return false, "Database module not available"
-    end
-    if not storage then
-        return false, "No supported vRP vehicle table found"
-    end
-
-    if vehicleId and vehicleId > 0 and columnExists(storage.tableName, "id") then
-        query = ("DELETE FROM `%s` WHERE id = ?"):format(storage.tableName)
-        params = { vehicleId }
-    else
-        if not userId then
-            return false, "User ID not found"
-        end
-        if storage.kind == "bw_garage" then
-            query = ("DELETE FROM `%s` WHERE veh_plate = ? AND user_id = ?"):format(storage.tableName)
-        else
-            query = ("DELETE FROM `%s` WHERE plate = ? AND user_id = ?"):format(storage.tableName)
-        end
-        params = { sanitizePlate(vehiclePlate), userId }
-    end
-
-    result = Database.execute(query, params)
-
-    local success = type(result) == "table" or (result and result > 0)
-    return success, success and "Vehicle deleted successfully" or "Failed to delete vehicle"
+    if not userId or not storage then return false, 'Vehicle owner or storage not found' end
+    local plateColumn = storage.kind == 'bw_garage' and 'veh_plate' or 'plate'
+    if not columnExists(storage.tableName, 'id') then vehicleId = nil end
+    return Database.DeleteOwnedVehicleRow(storage.tableName, plateColumn, 'user_id = ?', { userId },
+        vehicleId, vehiclePlate)
 end

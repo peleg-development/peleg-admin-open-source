@@ -6,6 +6,26 @@ local staffChatMessages = {}
 
 local MAX_REPORT_MESSAGE_LENGTH = 400
 local MAX_STAFF_CHAT_MESSAGES = 200
+local MAX_REPORT_HISTORY = 100
+local reportWindows = {}
+
+local function allowReportRequest(playerId)
+    local now = GetGameTimer()
+    local window = reportWindows[playerId]
+    if not window or now < window.start or now - window.start >= 10000 then
+        window = { start = now, count = 0 }
+        reportWindows[playerId] = window
+    end
+    if window.count >= 5 then
+        if window.count == 5 then
+            window.count = 6
+            TriggerClientEvent('peleg-admin:client:notify', playerId, 'Please wait before sending another report message.', 'error')
+        end
+        return false
+    end
+    window.count = window.count + 1
+    return true
+end
 
 local function trim(text)
     if not text then
@@ -84,6 +104,11 @@ local function buildReportTranscript(reportId, report)
     local lines = {}
     local messages = report and report.messages or {}
 
+    local omitted = (report.messageCount or #messages) - #messages
+    if omitted > 0 then
+        lines[#lines + 1] = ("[%d earlier messages omitted from retained history]"):format(omitted)
+    end
+
     for index, entry in ipairs(messages) do
         local ts = tonumber(entry and entry.timestamp) or os.time()
         local stamp = os.date('%Y-%m-%d %H:%M:%S', ts)
@@ -119,7 +144,7 @@ local function sendReportTranscriptToDiscord(reportId, report, closedById, close
     local reportOpenedAt = os.date('%Y-%m-%d %H:%M:%S', tonumber(report.timestamp) or os.time())
     local transcriptText = buildReportTranscript(reportId, report)
     local transcriptChunks, wasTruncated = splitTranscriptText(transcriptText, 700, 36)
-    local messageCount = #(report.messages or {})
+    local messageCount = report.messageCount or #(report.messages or {})
     local closeLabel = tostring(closeReason or 'closed')
 
     if #transcriptChunks == 0 then
@@ -175,38 +200,41 @@ local function sendReportTranscriptToDiscord(reportId, report, closedById, close
     end
 end
 
+local function buildAdminReport(playerId, report, includeHistory)
+    local id = tonumber(playerId) or playerId
+    local latestMessage = report.reason or ''
+    if report.messages and #report.messages > 0 then
+        local latest = report.messages[#report.messages]
+        latestMessage = latest.message or latestMessage
+    end
+
+    local claimedBy = nil
+    local status = 'open'
+    if report.handledBy and GetPlayerName(report.handledBy) then
+        status = 'claimed'
+        claimedBy = GetPlayerName(report.handledBy)
+    end
+
+    return {
+        id = id,
+        playerName = report.playerName or ("Player #" .. tostring(id)),
+        playerId = id,
+        reporterName = report.playerName or ("Player #" .. tostring(id)),
+        reporterId = id,
+        reason = report.reason or latestMessage,
+        message = latestMessage,
+        timestamp = toIsoTime(report.timestamp),
+        status = status,
+        claimedBy = claimedBy,
+        messages = includeHistory and report.messages or nil,
+        _sortTs = tonumber(report.timestamp) or 0
+    }
+end
+
 local function buildAdminReportsList()
     local reports = {}
     for playerId, report in pairs(activeReports) do
-        local id = tonumber(playerId) or playerId
-        local latestMessage = report.reason or ''
-        if report.messages and #report.messages > 0 then
-            local latest = report.messages[#report.messages]
-            latestMessage = latest.message or latestMessage
-        end
-
-        local claimedBy = nil
-        local status = 'open'
-        if report.handledBy and GetPlayerName(report.handledBy) then
-            status = 'claimed'
-            claimedBy = GetPlayerName(report.handledBy)
-        end
-
-        local entry = {
-            id = id,
-            playerName = report.playerName or ("Player #" .. tostring(id)),
-            playerId = id,
-            reporterName = report.playerName or ("Player #" .. tostring(id)),
-            reporterId = id,
-            reason = report.reason or latestMessage,
-            message = latestMessage,
-            timestamp = toIsoTime(report.timestamp),
-            status = status,
-            claimedBy = claimedBy,
-            messages = report.messages or {},
-            _sortTs = tonumber(report.timestamp) or 0
-        }
-        reports[#reports + 1] = entry
+        reports[#reports + 1] = buildAdminReport(playerId, report, true)
     end
 
     table.sort(reports, function(a, b)
@@ -218,13 +246,6 @@ local function buildAdminReportsList()
     end
 
     return reports
-end
-
-local function pushReportsToAdmins()
-    local reports = buildAdminReportsList()
-    for _, adminId in ipairs(getAdminsWithReportAccess()) do
-        TriggerClientEvent('peleg-admin:client:updateReports', adminId, reports)
-    end
 end
 
 local function appendStaffChatMessage(senderId, senderName, message)
@@ -309,18 +330,21 @@ local function appendReportMessage(playerId, senderName, senderType, message)
         return nil
     end
 
-    report.messages = report.messages or {}
+    report.messageCount = (report.messageCount or 0) + 1
     local entry = {
-        id = #report.messages + 1,
+        id = report.messageCount,
         sender = senderName,
         senderType = senderType,
-        message = message,
+        message = message:sub(1, MAX_REPORT_MESSAGE_LENGTH),
         timestamp = os.time()
     }
     report.messages[#report.messages + 1] = entry
+    if #report.messages > MAX_REPORT_HISTORY then table.remove(report.messages, 1) end
+    local summary = buildAdminReport(playerId, report, false)
+    summary._sortTs = nil
     TriggerClientEvent('peleg-admin:client:reportChatMessage', playerId, entry)
     for _, adminId in ipairs(getAdminsWithReportAccess()) do
-        TriggerClientEvent('peleg-admin:client:adminReportMessage', adminId, playerId, entry)
+        TriggerClientEvent('peleg-admin:client:reportChanged', adminId, playerId, summary, entry, report.messages[1].id)
     end
     return entry
 end
@@ -347,14 +371,11 @@ local function notifyAdminsNewReport(reporterId)
 end
 
 local function createOrUpdatePlayerReport(playerId, reason)
-    local cleanReason = trim(reason)
+    if type(reason) ~= "string" then return false end
+    local cleanReason = trim(reason:sub(1, MAX_REPORT_MESSAGE_LENGTH))
     if cleanReason == '' then
         notifySystem(playerId, "Please write a report message first.", { 255, 0, 0 })
         return false
-    end
-
-    if #cleanReason > MAX_REPORT_MESSAGE_LENGTH then
-        cleanReason = cleanReason:sub(1, MAX_REPORT_MESSAGE_LENGTH)
     end
 
     local playerName = GetPlayerName(playerId) or ("Player #" .. tostring(playerId))
@@ -388,7 +409,6 @@ local function createOrUpdatePlayerReport(playerId, reason)
     end
 
     sendAdminFeedMessage(playerId, playerName, cleanReason)
-    pushReportsToAdmins()
 
     if Database then
         local playerIdentifier = Bridge.GetIdentifier(playerId)
@@ -407,6 +427,13 @@ local function closeReportWithTranscript(reportId, closedById, closeReason, noti
         return false
     end
 
+    activeReports[targetId] = nil
+    if notifyReporter ~= false then
+        TriggerClientEvent('peleg-admin:client:closeReportChat', targetId)
+    end
+    for _, adminId in ipairs(getAdminsWithReportAccess()) do
+        TriggerClientEvent('peleg-admin:client:reportChanged', adminId, targetId)
+    end
     sendReportTranscriptToDiscord(targetId, report, closedById, closeReason)
 
     if Database then
@@ -419,24 +446,18 @@ local function closeReportWithTranscript(reportId, closedById, closeReason, noti
             "Closed report #%s (%s). Messages: %d",
             tostring(targetId),
             tostring(closeReason or "closed"),
-            #(report.messages or {})
+            report.messageCount or #(report.messages or {})
         )
         Database.LogAdminAction(closerIdentifier, closerName, "report_transcript", tostring(targetId), details, nil,
             closerSource, reportIdentifier)
     end
 
-    activeReports[targetId] = nil
-
-    if notifyReporter ~= false then
-        TriggerClientEvent('peleg-admin:client:closeReportChat', targetId)
-    end
-
-    pushReportsToAdmins()
     return true
 end
 
 lib.addCommand('report', false, function(source, args, rawCommand)
     local src = source
+    if not allowReportRequest(src) then return end
     local reason = trim(table.concat(args or {}, " "))
 
     if reason == '' then
@@ -458,6 +479,7 @@ end)
 
 RegisterNetEvent('peleg-admin:server:reportChatSend', function(message)
     local src = source
+    if not allowReportRequest(src) then return end
     createOrUpdatePlayerReport(src, message)
 end)
 
@@ -499,9 +521,8 @@ Callbacks.RegisterServerCallback('peleg-admin:claimReport', function(source, cb,
 
     appendReportMessage(targetId, GetPlayerName(src) or "Admin", 'admin', "Report claimed. I am reviewing your case.")
     pushReportState(targetId, false)
-    pushReportsToAdmins()
 
-    cb({ status = "ok", reports = buildAdminReportsList() })
+    cb({ status = "ok" })
 end)
 
 Callbacks.RegisterServerCallback('peleg-admin:closeReport', function(source, cb, reportId)
@@ -519,7 +540,7 @@ Callbacks.RegisterServerCallback('peleg-admin:closeReport', function(source, cb,
 
     closeReportWithTranscript(targetId, src, "closed_by_admin", true)
 
-    cb({ status = "ok", reports = buildAdminReportsList() })
+    cb({ status = "ok" })
 end)
 
 Callbacks.RegisterServerCallback('peleg-admin:sendReportMessage', function(source, cb, reportId, message)
@@ -548,9 +569,8 @@ Callbacks.RegisterServerCallback('peleg-admin:sendReportMessage', function(sourc
 
     local entry = appendReportMessage(targetId, GetPlayerName(src) or "Admin", 'admin', cleanMessage)
     pushReportState(targetId, false)
-    pushReportsToAdmins()
 
-    cb({ status = "ok", message = entry, reports = buildAdminReportsList() })
+    cb({ status = "ok", message = entry })
 end)
 
 Callbacks.RegisterServerCallback('peleg-admin:sendStaffChatMessage', function(source, cb, message)
@@ -598,7 +618,6 @@ lib.addCommand('rr', false, function(source, args, rawCommand)
     local adminName = GetPlayerName(src) or "Admin"
     appendReportMessage(targetId, adminName, 'admin', message)
     pushReportState(targetId, false)
-    pushReportsToAdmins()
     notifySystem(src, string.format("Reply sent to report #%d.", targetId), { 0, 255, 0 })
 
     if Database then
@@ -696,7 +715,6 @@ lib.addCommand('tr', false, function(source, args, rawCommand)
 
     appendReportMessage(targetId, GetPlayerName(src) or "Admin", 'admin', "I am handling your report now.")
     pushReportState(targetId, false)
-    pushReportsToAdmins()
 
     local adminIdentifier = Bridge.GetIdentifier(src)
     if Database then
@@ -755,6 +773,7 @@ end)
 
 AddEventHandler('playerDropped', function(reason)
     local src = source
+    reportWindows[src] = nil
 
     if activeReports[src] then
         closeReportWithTranscript(src, nil, "reporter_disconnected", false)
@@ -775,5 +794,4 @@ AddEventHandler('playerDropped', function(reason)
         adminPositions[src] = nil
     end
 
-    pushReportsToAdmins()
 end)

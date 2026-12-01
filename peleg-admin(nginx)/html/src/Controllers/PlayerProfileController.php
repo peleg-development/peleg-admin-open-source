@@ -85,8 +85,12 @@ final class PlayerProfileController
             }
         }
 
-        $playerData = $this->playerData->listForLicense($pdo, $pelegLicense, $pelegCfg);
+        $mayViewWarnings = Authorization::can('warnings.view');
+        $playerData = $this->playerData->listForLicense($pdo, $pelegLicense, $pelegCfg, $mayViewWarnings);
         $pelegSummary = $this->fetchPelegSummary($pdo, $pelegLicense);
+        if (!$mayViewWarnings && $pelegSummary !== null) {
+            unset($pelegSummary['warnings']);
+        }
 
         $online = $this->fetchOnline($player, $pelegSummary);
 

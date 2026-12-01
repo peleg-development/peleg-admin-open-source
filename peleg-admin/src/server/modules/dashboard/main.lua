@@ -254,6 +254,16 @@ Callbacks.RegisterServerCallback('peleg-admin:getDashboardData', function(source
 end)
 
 
+Callbacks.RegisterServerCallback('peleg-admin:requestLocalCleanup', function(src, cb, kind)
+    if not Permissions.has_permission(src, 'dev.clear_area') then return cb(false) end
+    if kind ~= 'vehicles' and kind ~= 'peds' and kind ~= 'objects' and kind ~= 'all' then return cb(false) end
+    -- Quick-menu cleanup covers only entities streamed to the staff member.
+    TriggerClientEvent('peleg-admin:client:clearArea', src, 999999, nil, kind)
+    Database.LogAdminAction(Bridge.GetIdentifier(src), GetPlayerName(src), 'clear_area', nil,
+        'Requested local cleanup: ' .. kind)
+    cb(true)
+end)
+
 RegisterNetEvent('peleg-admin:server:clearArea', function(size)
     local src = source
     if not Permissions.has_permission(src, 'dev.clear_area') then

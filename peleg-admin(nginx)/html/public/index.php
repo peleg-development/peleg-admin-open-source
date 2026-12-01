@@ -25,6 +25,12 @@ use Peleg\Security\IpAllowlist;
 $root = dirname(__DIR__);
 require $root . '/src/Bootstrap.php';
 
+// Use the web server's TLS state, never a client-supplied forwarding header.
+if (!in_array(strtolower((string)($_SERVER['HTTPS'] ?? '')), ['on', '1'], true)) {
+    Response::json(['ok' => false, 'error' => 'https_required'], 403)->send();
+    return;
+}
+
 $basePath = (string)(getenv('PELEG_BASE_PATH') ?: '');
 if (preg_match('~^(?:/[a-zA-Z0-9_-]+)*$~D', $basePath) !== 1) {
     Response::json(['ok' => false, 'error' => 'invalid_base_path'], 500)->send();

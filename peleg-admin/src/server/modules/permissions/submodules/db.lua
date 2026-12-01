@@ -232,7 +232,7 @@ local function ensure_group_exists(name)
         return row[1].id, json.decode(row[1].permissions or "[]") or {}, row[1].color
     end
 
-    local defaultPerms = (Config and Config.GroupPermissions and Config.GroupPermissions[name]) or { "*" }
+    local defaultPerms = Permissions.configured_group_grants(name)
     local color = "purple"
     local frameworkGroup = Permissions and Permissions.resolve_default_framework_group and Permissions.resolve_default_framework_group(name) or ''
     db_execute(
@@ -293,12 +293,12 @@ function DiscordPerms.Reconcile(identifier, targetGroupName)
             permissionsCache[identifier] = nil
         else
             -- fetch perms from DB for cache
-            local row = db_fetch_all("SELECT ag.permissions FROM admin_users au JOIN admin_groups ag ON au.group_id = ag.id WHERE au.identifier = ?", { identifier })
-            local perms = {}
+            local row = db_fetch_all("SELECT ag.name, ag.permissions, ag.framework_group FROM admin_users au JOIN admin_groups ag ON au.group_id = ag.id WHERE au.identifier = ?", { identifier })
+            permissionsCache[identifier] = nil
             if row and row[1] then
-                perms = json.decode(row[1].permissions or "[]") or {}
+                permissionsCache[identifier] = { group = row[1].name, frameworkGroup = row[1].framework_group,
+                    permissions = json.decode(row[1].permissions or "[]") or {} }
             end
-            permissionsCache[identifier] = { group = targetGroupName, permissions = perms }
         end
     end
 

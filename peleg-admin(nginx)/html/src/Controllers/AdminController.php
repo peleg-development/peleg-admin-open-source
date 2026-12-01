@@ -406,19 +406,26 @@ final class AdminController
             return Response::json(['ok' => false, 'error' => 'auth_users_table_missing'], 500);
         }
 
-        $existsStmt = $pdo->prepare('SELECT id FROM ' . $this->quoteIdent($usersTable) . ' WHERE id = :id LIMIT 1');
-        $existsStmt->execute([':id' => $adminId]);
-        if ($existsStmt->fetchColumn() === false) {
+        $target = (new UserRepository())->findById($pdo, $usersTable, $adminId);
+        if ($target === null) {
             return Response::json(['ok' => false, 'error' => 'not_found'], 404);
         }
-
-        $target = (new UserRepository())->findById($pdo, $usersTable, $adminId);
         if (!$this->mayManageGroup($pdo, (int)($target['group_id'] ?? 0))) {
             return Response::json(['ok' => false, 'error' => 'forbidden'], 403);
         }
 
-        $delete = $pdo->prepare('DELETE FROM ' . $this->quoteIdent($usersTable) . ' WHERE id = :id');
-        $delete->execute([':id' => $adminId]);
+        $groupCol = $this->pickColumn(Schema::columns($pdo, $usersTable), ['group_id', 'group', 'groupid']);
+        $where = 'id = :id';
+        $deleteParams = [':id' => $adminId];
+        if ($groupCol !== null) {
+            $where .= ' AND ' . $this->quoteIdent($groupCol) . ' <=> :previous_group';
+            $deleteParams[':previous_group'] = $target['group_id'];
+        }
+        $delete = $pdo->prepare('DELETE FROM ' . $this->quoteIdent($usersTable) . ' WHERE ' . $where);
+        $delete->execute($deleteParams);
+        if ($delete->rowCount() !== 1) {
+            return Response::json(['ok' => false, 'error' => 'admin_group_changed'], 409);
+        }
 
         try {
             $this->audit->log(

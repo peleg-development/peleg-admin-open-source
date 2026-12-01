@@ -812,6 +812,21 @@ local function getVrpGroupDefinitions()
     return {}
 end
 
+-- vRP replaces other groups of the same gtype implicitly. Automatic sync must leave independently
+-- assigned memberships intact; administrators can explicitly change them with the group management UI.
+function Bridge.CanAddFrameworkRole(group, memberships)
+    local definitions = getVrpGroupDefinitions()
+    if type(definitions[group]) ~= 'table' then return false end
+    local groupType = getGroupDefinitionType(definitions[group])
+    if groupType == '' then return true end
+    for existing, member in pairs(memberships) do
+        if member and existing ~= group and getGroupDefinitionType(definitions[existing]) == groupType then
+            return false
+        end
+    end
+    return true
+end
+
 ---@param groupType string
 ---@return table
 local function getTypedGroupEntries(groupType)
@@ -956,47 +971,6 @@ local function getPlayerGroupEntries(userId)
 end
 
 ---@return table
-local function getDatabaseJobs()
-    local jobs = {}
-
-    if not (Database and tableExists('jobs')) then
-        return jobs
-    end
-
-    local okJobs, jobData = pcall(Database.fetchAll, "SELECT * FROM jobs ORDER BY name")
-    if not okJobs or type(jobData) ~= "table" then
-        return jobs
-    end
-
-    local hasJobGradesTable = tableExists('job_grades')
-
-    for _, job in ipairs(jobData) do
-        local jobGrades = {}
-        if hasJobGradesTable and job and job.name then
-            local okGrades, grades = pcall(Database.fetchAll,
-                "SELECT * FROM job_grades WHERE job_name = ? ORDER BY grade", { job.name })
-            if okGrades and type(grades) == "table" then
-                for _, grade in ipairs(grades) do
-                    jobGrades[#jobGrades + 1] = {
-                        level = tonumber(grade.grade),
-                        name = grade.name,
-                        label = grade.label,
-                        salary = tonumber(grade.salary) or 0
-                    }
-                end
-            end
-        end
-
-        jobs[#jobs + 1] = {
-            name = job.name,
-            label = job.label or job.name,
-            grades = jobGrades
-        }
-    end
-
-    return jobs
-end
-
 local function safeNumericVrpCall(fn, args)
     if type(fn) ~= "function" then
         return 0
@@ -1819,107 +1793,53 @@ function Bridge.AddOfflinePlayerMoney(target, moneyType, amount)
     return false, "Unsupported money type"
 end
 
---- Set a player's job (VRP Framework).
----@param playerId number
----@param jobName string
----@param grade number|string
----@return boolean
-function Bridge.SetJob(playerId, jobName, grade)
-    if not playerId or not vRP then return false end
+local function setTypedPlayerGroup(playerId, requestedGroup, groupType)
+    if type(requestedGroup) ~= "string" or not vRP then return false end
     local userId = getUserIdFromInput(playerId, false)
     if not userId then return false end
 
-    local targetGroup = trimValue(jobName)
-    if vRP.removeUserGroup then
-        local currentGroup = getUserGroupByType(userId, "job")
-        if currentGroup ~= "" and currentGroup ~= targetGroup then
-            pcall(vRP.removeUserGroup, { userId, currentGroup })
+    local target = trimValue(requestedGroup)
+    local definitions = getVrpGroupDefinitions()
+    if not next(definitions) then return false, "vRP group definitions unavailable" end
+    if target ~= "" and getGroupDefinitionType(definitions[target]) ~= groupType then
+        return false, "Group is not a configured " .. groupType
+    end
+    if type(vRP.getUserGroups) ~= "function" then return false end
+    local ok, groups = pcall(vRP.getUserGroups, { userId })
+    if not ok or type(groups) ~= "table" then return false end
+
+    if target ~= "" and not groups[target] then
+        if type(vRP.addUserGroup) ~= "function" then return false end
+        local added, result = pcall(vRP.addUserGroup, { userId, target })
+        if not added or result == false then return false end
+    end
+    -- vRP may replace the old typed group itself. Never remove a different group type.
+    for group, member in pairs(groups) do
+        if member and group ~= target and getGroupDefinitionType(definitions[group]) == groupType then
+            if type(vRP.removeUserGroup) ~= "function" then return false end
+            local removed, result = pcall(vRP.removeUserGroup, { userId, group })
+            if not removed or result == false then return false end
         end
     end
-
-    if targetGroup == "" then
-        return true
-    end
-
-    if vRP.addUserGroup then
-        local ok = pcall(vRP.addUserGroup, { userId, targetGroup })
-        return ok
-    end
-
-    return false
+    return true
 end
 
---- Set a player's gang (VRP Framework).
----@param playerId number
----@param gangName string
----@param grade number|string
----@return boolean
+function Bridge.SetJob(playerId, jobName, grade)
+    return setTypedPlayerGroup(playerId, jobName, "job")
+end
+
 function Bridge.SetGang(playerId, gangName, grade)
-    if not playerId or not vRP then return false end
-    local userId = getUserIdFromInput(playerId, false)
-    if not userId then return false end
-
-    local targetGroup = trimValue(gangName)
-    if vRP.removeUserGroup then
-        local currentGroup = getUserGroupByType(userId, "gang")
-        if currentGroup ~= "" and currentGroup ~= targetGroup then
-            pcall(vRP.removeUserGroup, { userId, currentGroup })
-        end
-    end
-
-    if targetGroup == "" then
-        return true
-    end
-
-    if vRP.addUserGroup then
-        local ok = pcall(vRP.addUserGroup, { userId, targetGroup })
-        return ok
-    end
-
-    return false
+    return setTypedPlayerGroup(playerId, gangName, "gang")
 end
 
 --- Get all available jobs (VRP Framework).
 ---@return table
 function Bridge.GetJobs()
-    local typedJobs = getTypedGroupEntries("job")
-    if #typedJobs > 0 then
-        return typedJobs
-    end
-
-    return getDatabaseJobs()
+    return getTypedGroupEntries("job")
 end
 
---- Get all available gangs (VRP Framework).
----@return table
 function Bridge.GetGangs()
-    local gangs = getTypedGroupEntries("gang")
-    if #gangs > 0 then
-        return gangs
-    end
-
-    gangs = {}
-    local commonGangs = {
-        { name = "ballas",   label = "Ballas" },
-        { name = "vagos",    label = "Vagos" },
-        { name = "families", label = "Families" },
-        { name = "mafia",    label = "Mafia" },
-        { name = "cartel",   label = "Cartel" }
-    }
-
-    for _, gang in ipairs(commonGangs) do
-        table.insert(gangs, {
-            name = gang.name,
-            label = gang.label,
-            grades = {
-                { level = 0, name = "Recruit",    label = "Recruit" },
-                { level = 1, name = "Member",     label = "Member" },
-                { level = 2, name = "Lieutenant", label = "Lieutenant" },
-                { level = 3, name = "Boss",       label = "Boss" }
-            }
-        })
-    end
-    return gangs
+    return getTypedGroupEntries("gang")
 end
 
 ---@return table

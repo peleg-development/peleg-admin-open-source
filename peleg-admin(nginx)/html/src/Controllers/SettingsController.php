@@ -94,7 +94,7 @@ final class SettingsController
         $cfg['server'] = is_array($cfg['server'] ?? null) ? $cfg['server'] : [];
         $cfg['server']['name'] = $serverName;
 
-        $this->configs->put($pdo, $serverId, $cfg);
+        $this->configs->putSections($pdo, $serverId, ['server' => $cfg['server']]);
 
         if (Schema::tableExists($pdo, 'peleg_panel_servers')) {
             try {
@@ -162,7 +162,7 @@ final class SettingsController
         $cfg = $this->configs->get($pdo, $serverId);
         $cfg['framework'] = is_array($cfg['framework'] ?? null) ? $cfg['framework'] : [];
         $cfg['framework']['name'] = $name;
-        $this->configs->put($pdo, $serverId, $cfg);
+        $this->configs->putSections($pdo, $serverId, ['framework' => $cfg['framework']]);
 
         return Response::json(['ok' => true]);
     }
@@ -212,24 +212,30 @@ final class SettingsController
             return Response::json(['ok' => false, 'error' => 'validation_error'], 422);
         }
 
+        $fields = [
+            'table', 'owner_column', 'items_column', 'data_column',
+            'inventory_column', 'license_column', 'citizenid_column',
+        ];
+        $hasMapping = is_array($data) && array_intersect_key($data, array_flip($fields)) !== [];
+        if ($hasMapping && !Authorization::can('*')) {
+            return $this->authErrorResponse();
+        }
+        $mapping = $this->readMapping($data, $fields);
+        if ($mapping === null) {
+            return Response::json(['ok' => false, 'error' => 'validation_error'], 422);
+        }
+
         try {
             $pdo = $this->app->db();
         } catch (\Throwable $e) {
             return Response::json(['ok' => false, 'error' => 'db_not_configured'], 500);
         }
 
-        $serverId = $this->app->serverId();
-        $cfg = $this->configs->get($pdo, $serverId);
-        $cfg['inventory'] = is_array($cfg['inventory'] ?? null) ? $cfg['inventory'] : [];
-        $cfg['inventory']['name'] = $name;
-        $this->applyIdentifier($cfg['inventory'], 'table', $this->cleanIdentifierValue(is_array($data) ? ($data['table'] ?? null) : null));
-        $this->applyIdentifier($cfg['inventory'], 'owner_column', $this->cleanIdentifierValue(is_array($data) ? ($data['owner_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['inventory'], 'items_column', $this->cleanIdentifierValue(is_array($data) ? ($data['items_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['inventory'], 'data_column', $this->cleanIdentifierValue(is_array($data) ? ($data['data_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['inventory'], 'inventory_column', $this->cleanIdentifierValue(is_array($data) ? ($data['inventory_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['inventory'], 'license_column', $this->cleanIdentifierValue(is_array($data) ? ($data['license_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['inventory'], 'citizenid_column', $this->cleanIdentifierValue(is_array($data) ? ($data['citizenid_column'] ?? null) : null));
-        $this->configs->put($pdo, $serverId, $cfg);
+        $sections = ['inventory' => ['name' => $name]];
+        if ($hasMapping) {
+            $sections['approved_inventory_mapping'] = $mapping;
+        }
+        $this->configs->putSections($pdo, $this->app->serverId(), $sections);
 
         return Response::json(['ok' => true]);
     }
@@ -263,7 +269,7 @@ final class SettingsController
      */
     public function putPlayers(Request $request, array $params): Response
     {
-        if (!$this->requireAuth('settings.edit')) {
+        if (!$this->requireAuth('*')) {
             return $this->authErrorResponse();
         }
 
@@ -274,34 +280,24 @@ final class SettingsController
 
         $data = $request->json();
 
+        $fields = [
+            'table', 'identifier_column', 'license_column', 'citizenid_column',
+            'name_column', 'firstname_column', 'lastname_column', 'charinfo_column',
+            'job_column', 'job_grade_column', 'gang_column', 'gang_grade_column',
+            'money_column', 'accounts_column', 'bank_column', 'black_money_column',
+        ];
+        $mapping = $this->readMapping($data, $fields);
+        if ($mapping === null) {
+            return Response::json(['ok' => false, 'error' => 'validation_error'], 422);
+        }
+
         try {
             $pdo = $this->app->db();
         } catch (\Throwable $e) {
             return Response::json(['ok' => false, 'error' => 'db_not_configured'], 500);
         }
 
-        $serverId = $this->app->serverId();
-        $cfg = $this->configs->get($pdo, $serverId);
-        $cfg['players'] = is_array($cfg['players'] ?? null) ? $cfg['players'] : [];
-
-        $this->applyIdentifier($cfg['players'], 'table', $this->cleanIdentifierValue(is_array($data) ? ($data['table'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'identifier_column', $this->cleanIdentifierValue(is_array($data) ? ($data['identifier_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'license_column', $this->cleanIdentifierValue(is_array($data) ? ($data['license_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'citizenid_column', $this->cleanIdentifierValue(is_array($data) ? ($data['citizenid_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'name_column', $this->cleanIdentifierValue(is_array($data) ? ($data['name_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'firstname_column', $this->cleanIdentifierValue(is_array($data) ? ($data['firstname_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'lastname_column', $this->cleanIdentifierValue(is_array($data) ? ($data['lastname_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'charinfo_column', $this->cleanIdentifierValue(is_array($data) ? ($data['charinfo_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'job_column', $this->cleanIdentifierValue(is_array($data) ? ($data['job_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'job_grade_column', $this->cleanIdentifierValue(is_array($data) ? ($data['job_grade_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'gang_column', $this->cleanIdentifierValue(is_array($data) ? ($data['gang_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'gang_grade_column', $this->cleanIdentifierValue(is_array($data) ? ($data['gang_grade_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'money_column', $this->cleanIdentifierValue(is_array($data) ? ($data['money_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'accounts_column', $this->cleanIdentifierValue(is_array($data) ? ($data['accounts_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'bank_column', $this->cleanIdentifierValue(is_array($data) ? ($data['bank_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['players'], 'black_money_column', $this->cleanIdentifierValue(is_array($data) ? ($data['black_money_column'] ?? null) : null));
-
-        $this->configs->put($pdo, $serverId, $cfg);
+        $this->configs->putSections($pdo, $this->app->serverId(), ['approved_players_mapping' => $mapping]);
 
         return Response::json(['ok' => true]);
     }
@@ -335,7 +331,7 @@ final class SettingsController
      */
     public function putPeleg(Request $request, array $params): Response
     {
-        if (!$this->requireAuth('settings.edit')) {
+        if (!$this->requireAuth('*')) {
             return $this->authErrorResponse();
         }
 
@@ -346,22 +342,21 @@ final class SettingsController
 
         $data = $request->json();
 
+        $fields = [
+            'table', 'license_column', 'key_column', 'value_column',
+        ];
+        $mapping = $this->readMapping($data, $fields);
+        if ($mapping === null) {
+            return Response::json(['ok' => false, 'error' => 'validation_error'], 422);
+        }
+
         try {
             $pdo = $this->app->db();
         } catch (\Throwable $e) {
             return Response::json(['ok' => false, 'error' => 'db_not_configured'], 500);
         }
 
-        $serverId = $this->app->serverId();
-        $cfg = $this->configs->get($pdo, $serverId);
-        $cfg['peleg'] = is_array($cfg['peleg'] ?? null) ? $cfg['peleg'] : [];
-
-        $this->applyIdentifier($cfg['peleg'], 'table', $this->cleanIdentifierValue(is_array($data) ? ($data['table'] ?? null) : null));
-        $this->applyIdentifier($cfg['peleg'], 'license_column', $this->cleanIdentifierValue(is_array($data) ? ($data['license_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['peleg'], 'key_column', $this->cleanIdentifierValue(is_array($data) ? ($data['key_column'] ?? null) : null));
-        $this->applyIdentifier($cfg['peleg'], 'value_column', $this->cleanIdentifierValue(is_array($data) ? ($data['value_column'] ?? null) : null));
-
-        $this->configs->put($pdo, $serverId, $cfg);
+        $this->configs->putSections($pdo, $this->app->serverId(), ['approved_peleg_mapping' => $mapping]);
 
         return Response::json(['ok' => true]);
     }
@@ -429,7 +424,7 @@ final class SettingsController
         $cfg['security'] = is_array($cfg['security'] ?? null) ? $cfg['security'] : [];
         $cfg['security']['allowed_ips'] = $cleanIps;
         $cfg['security']['session_timeout_minutes'] = $timeout;
-        $this->configs->put($pdo, $serverId, $cfg);
+        $this->configs->putSections($pdo, $serverId, ['security' => $cfg['security']]);
 
         return Response::json(['ok' => true]);
     }
@@ -488,7 +483,7 @@ final class SettingsController
         $cfg = $this->configs->get($pdo, $serverId);
         $cfg['logging'] = is_array($cfg['logging'] ?? null) ? $cfg['logging'] : [];
         $cfg['logging']['show_player_ips'] = $showPlayerIps;
-        $this->configs->put($pdo, $serverId, $cfg);
+        $this->configs->putSections($pdo, $serverId, ['logging' => $cfg['logging']]);
 
         return Response::json(['ok' => true]);
     }
@@ -552,33 +547,29 @@ final class SettingsController
         $serverId = $this->app->serverId();
         $cfg = $this->configs->get($pdo, $serverId);
         $cfg['theme'] = $theme;
-        $this->configs->put($pdo, $serverId, $cfg);
+        $this->configs->putSections($pdo, $serverId, ['theme' => $cfg['theme']]);
 
         return Response::json(['ok' => true]);
     }
 
-    private function cleanIdentifierValue(mixed $value): ?string
+    /** @param list<string> $fields */
+    private function readMapping(mixed $data, array $fields): ?array
     {
-        if (!is_string($value)) {
+        if (!is_array($data)) {
             return null;
         }
-        $value = SqlIdentifier::normalize($value);
-        if ($value === '' || !SqlIdentifier::isValid($value)) {
-            return null;
+        $mapping = [];
+        foreach ($fields as $field) {
+            $value = $data[$field] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+            if (!is_string($value) || !SqlIdentifier::isValid(SqlIdentifier::normalize($value))) {
+                return null;
+            }
+            $mapping[$field] = SqlIdentifier::normalize($value);
         }
-        return $value;
-    }
-
-    /**
-     * @param array<string, mixed> $target
-     */
-    private function applyIdentifier(array &$target, string $key, ?string $value): void
-    {
-        if ($value === null) {
-            unset($target[$key]);
-            return;
-        }
-        $target[$key] = $value;
+        return $mapping;
     }
 
     private function coerceBool(mixed $value, bool $default): bool

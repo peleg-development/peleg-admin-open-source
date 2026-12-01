@@ -643,6 +643,33 @@ function Bridge.DeleteVehicleForPlayer(targetId, vehicleId, vehiclePlate, isOffl
     return false, "Framework-specific implementation required"
 end
 
+function Bridge.DeleteQbOwnedVehicle(targetId, vehicleId, vehiclePlate, isOffline, getPlayer)
+    local citizenId, license = '', ''
+    if isOffline then
+        if type(targetId) == 'number' then
+            local row = Database.fetchSingle('SELECT citizenid, license FROM players WHERE id = ?', { targetId })
+            if row then citizenId, license = row.citizenid or '', row.license or '' end
+        elseif type(targetId) == 'string' and targetId:sub(1, 8) == 'license:' then
+            return Database.DeleteOwnedVehicleRow('player_vehicles', 'plate',
+                'license = ? OR citizenid IN (SELECT citizenid FROM players WHERE license = ?)',
+                { targetId, targetId }, vehicleId, vehiclePlate)
+        elseif type(targetId) == 'string' then
+            citizenId = targetId
+            license = Database.scalar('SELECT license FROM players WHERE citizenid = ?', { citizenId }) or ''
+        end
+    else
+        local player = getPlayer(tonumber(targetId))
+        if not player then return false, 'Player not found' end
+        local data = player.PlayerData or player
+        citizenId = data.citizenid or ''
+        license = data.license or Bridge.GetIdentifier(tonumber(targetId)) or ''
+    end
+    if citizenId == '' and license == '' then return false, 'Vehicle owner not found' end
+    return Database.DeleteOwnedVehicleRow('player_vehicles', 'plate',
+        "citizenid = NULLIF(?, '') OR (NULLIF(citizenid, '') IS NULL AND license = NULLIF(?, ''))",
+        { citizenId, license }, vehicleId, vehiclePlate)
+end
+
 --- Update a player's owned vehicle plate.
 ---@param targetId number|string
 ---@param oldPlate string
@@ -965,7 +992,7 @@ function Bridge.GetAdminList()
                 
                 -- Check if player is online
                 for _, playerId in ipairs(GetPlayers()) do
-                    local playerIdentifiers = GetPlayerIdentifiers(playerId)
+                    local playerIdentifiers = Permissions.account_identifiers(playerId)
                     if playerIdentifiers then
                         for _, playerIdent in ipairs(playerIdentifiers) do
                             if playerIdent == admin.identifier then
@@ -1090,6 +1117,12 @@ function Bridge.GetVehicleCategories()
     return categories
 end
 
+-- Framework inventory counts must fit a signed 32-bit quantity.
+function Bridge.ParseItemAmount(amount, minimum)
+    local value = math.tointeger(tonumber(amount) or -1)
+    if value and value >= minimum and value <= 2147483647 then return value end
+end
+
 --- Remove item from player
 ---@param playerId number
 ---@param itemName string
@@ -1097,7 +1130,8 @@ end
 ---@return boolean success
 ---@return string? error
 function Bridge.RemoveItem(playerId, itemName, amount)
-    if not playerId or not itemName or not amount then
+    amount = Bridge.ParseItemAmount(amount, 1)
+    if not playerId or type(itemName) ~= 'string' or itemName == '' or not amount then
         return false, "Invalid parameters"
     end
     

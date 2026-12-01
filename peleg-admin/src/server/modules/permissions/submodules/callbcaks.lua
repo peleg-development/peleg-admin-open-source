@@ -143,7 +143,7 @@ local function getAdminRowBySource(src)
         return nil
     end
 
-    local identifiers = GetPlayerIdentifiers(src) or {}
+    local identifiers = Permissions.account_identifiers(src)
     if #identifiers > 0 then
         local placeholders = {}
         for _ = 1, #identifiers do
@@ -157,21 +157,6 @@ local function getAdminRowBySource(src)
             WHERE au.identifier IN (%s)
             LIMIT 1
         ]]):format(table.concat(placeholders, ",")), identifiers)
-
-        if rows and rows[1] then
-            return rows[1]
-        end
-    end
-
-    local primaryIdentifier = Bridge.GetIdentifier(src)
-    if primaryIdentifier then
-        local rows = Database.fetchAll([[
-            SELECT au.identifier, au.username, au.password, ag.name AS group_name
-            FROM admin_users au
-            JOIN admin_groups ag ON au.group_id = ag.id
-            WHERE au.identifier = ?
-            LIMIT 1
-        ]], { primaryIdentifier })
 
         if rows and rows[1] then
             return rows[1]
@@ -198,7 +183,7 @@ local function buildCurrentAdminProfile(src, adminRow)
         or 'Admin'
 
     return {
-        identifier = (adminRow and adminRow.identifier) or (Bridge.GetIdentifier(src) or ''),
+        identifier = (adminRow and adminRow.identifier) or Permissions.account_identifiers(src)[1] or '',
         username = adminRow and adminRow.username or nil,
         group = (adminRow and adminRow.group_name) or Permissions.get_permission_group(src),
         displayName = displayName,
@@ -299,7 +284,7 @@ local function editGroup(src, reply, groupId, name, grants, color, frameworkGrou
         return reply(false, 'Permission denied')
     end
     groupId = math.tointeger(tonumber(groupId) or 0)
-    if not Permissions.can_manage_group(src, Permissions.get_admin_groups()[groupId])
+    if not Permissions.can_manage_stored_group(src, groupId)
         or not canSaveGroup(src, name, grants, color, frameworkGroup) then
         return reply(false, 'You cannot edit this group or grant these permissions.')
     end
@@ -331,7 +316,7 @@ Callbacks.RegisterServerCallback('peleg-admin:deleteAdminGroup', function(source
     end
 
     groupId = math.tointeger(tonumber(groupId) or 0)
-    if not Permissions.can_manage_group(src, Permissions.get_admin_groups()[groupId]) then
+    if not Permissions.can_manage_stored_group(src, groupId) then
         return cb(false, 'Permission denied')
     end
     local success = Permissions.delete_admin_group(groupId)
@@ -344,13 +329,6 @@ Callbacks.RegisterServerCallback('peleg-admin:deleteAdminGroup', function(source
 
     cb(success, success and 'Admin group deleted successfully' or 'Failed to delete admin group')
 end)
-
-local function canAssignGroup(src, groupName)
-    for _, group in pairs(Permissions.get_admin_groups()) do
-        if group.name == groupName then return Permissions.can_manage_group(src, group) end
-    end
-    return false
-end
 
 Callbacks.RegisterServerCallback('peleg-admin:updateAdminLevel', function(source, cb, identifier, level)
     local src = source
@@ -365,7 +343,7 @@ Callbacks.RegisterServerCallback('peleg-admin:updateAdminLevel', function(source
         return
     end
 
-    if not Permissions.can_manage_admin(src, identifier) or not canAssignGroup(src, level) then
+    if type(level) ~= 'string' or not Permissions.can_manage_admin(src, identifier) or not Permissions.can_manage_stored_group(src, level) then
         return cb(false, 'Insufficient permissions to change this administrator')
     end
 
@@ -381,7 +359,7 @@ Callbacks.RegisterServerCallback('peleg-admin:updateAdminLevel', function(source
     cb(success, success and 'Admin level updated successfully' or 'Failed to update admin level')
 end)
 
-local function changeCredentials(identifier, username, password)
+local function changeCredentials(identifier, username, password, expectedGroupId)
     if username ~= nil and type(username) ~= 'string' then return false, 'Invalid username' end
     if password ~= nil and type(password) ~= 'string' then return false, 'Invalid password' end
 
@@ -413,16 +391,22 @@ local function changeCredentials(identifier, username, password)
     end
 
     params[#params + 1] = identifier
-    local affected = Database.execute('UPDATE admin_users SET ' .. table.concat(updates, ', ') .. ' WHERE identifier = ?', params)
-    local success = affected == true or (type(affected) == 'number' and affected > 0)
+    local query = 'UPDATE admin_users SET ' .. table.concat(updates, ', ') .. ' WHERE identifier = ?'
+    if expectedGroupId ~= nil then
+        query = query .. ' AND group_id = ?'
+        params[#params + 1] = expectedGroupId
+    end
+    local success = MySQL.update.await(query, params) == 1
     return success, success and 'Credentials updated' or 'No credentials changed'
 end
 
 Callbacks.RegisterServerCallback('peleg-admin:updateAdminCredentials', function(src, reply, identifier, username, password)
-    if not Permissions.has_permission(src, 'web.passwords') or not Permissions.can_manage_admin(src, identifier) then
+    if not Permissions.has_permission(src, 'web.passwords') then
         return reply(false, 'Permission denied')
     end
-    local success, message = changeCredentials(identifier, username, password)
+    local allowed, groupId = Permissions.can_manage_admin(src, identifier)
+    if not allowed or not groupId then return reply(false, 'Permission denied') end
+    local success, message = changeCredentials(identifier, username, password, groupId)
     if success then
         Database.LogAdminAction(Bridge.GetIdentifier(src), GetPlayerName(src), 'update_admin_credentials',
             nil, 'Updated admin credentials', nil, src, identifier)
@@ -455,8 +439,9 @@ Callbacks.RegisterServerCallback('peleg-admin:removeAdmin', function(source, cb,
         return
     end
 
-    if not Permissions.can_manage_admin(src, identifier) then return cb(false, 'Permission denied') end
-    local success = Permissions.remove_admin(identifier)
+    local allowed, groupId = Permissions.can_manage_admin(src, identifier)
+    if not allowed or not groupId then return cb(false, 'Permission denied') end
+    local success = Permissions.remove_admin(identifier, groupId)
 
     if success and Database then
         local adminIdentifier = Bridge.GetIdentifier(src)
@@ -481,7 +466,7 @@ Callbacks.RegisterServerCallback('peleg-admin:addAdmin', function(source, cb, id
         return
     end
 
-    if not Permissions.can_manage_admin(src, identifier) or not canAssignGroup(src, level) then
+    if type(level) ~= 'string' or not Permissions.can_manage_admin(src, identifier) or not Permissions.can_manage_stored_group(src, level) then
         return cb(false, 'Insufficient permissions to change this administrator')
     end
 

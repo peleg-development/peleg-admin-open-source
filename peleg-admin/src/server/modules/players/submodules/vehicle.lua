@@ -6,19 +6,19 @@ Callbacks.RegisterServerCallback('peleg-admin:deleteRemoteVehicle', function(sou
         return
     end
 
-    vehicleNetId = tonumber(vehicleNetId)
-    if not vehicleNetId then
+    vehicleNetId = math.tointeger(tonumber(vehicleNetId) or 0)
+    if not vehicleNetId or vehicleNetId < 1 or vehicleNetId > 65535 then
         cb(false, 'Invalid vehicle ID')
         return
     end
 
     local vehicle = NetworkGetEntityFromNetworkId(vehicleNetId)
-    if not DoesEntityExist(vehicle) then
+    if vehicle == 0 or not DoesEntityExist(vehicle) or GetEntityType(vehicle) ~= 2 then
         cb(false, 'Vehicle not found')
         return
     end
 
-    TriggerClientEvent('peleg-admin:client:deleteVehicle', -1, vehicleNetId)
+    DeleteEntity(vehicle)
 
     if Database then
         local adminIdentifier = Bridge.GetIdentifier(src)
@@ -45,7 +45,13 @@ RegisterNetEvent('peleg-admin:server:deleteCurrentVehicleForPlayerLive', functio
         return
     end
 
-    TriggerClientEvent('peleg-admin:client:deleteVehicle', targetId)
+    local ped = GetPlayerPed(targetId)
+    local vehicle = ped ~= 0 and GetVehiclePedIsIn(ped, false) or 0
+    if vehicle == 0 or not DoesEntityExist(vehicle) or GetEntityType(vehicle) ~= 2 then
+        TriggerClientEvent('peleg-admin:client:notify', src, 'Player is not in a vehicle.', 'error')
+        return
+    end
+    DeleteEntity(vehicle)
     TriggerClientEvent('peleg-admin:client:notify', src, 'Player vehicle deleted.', 'success')
 end)
 
@@ -227,7 +233,13 @@ RegisterNetEvent('peleg-admin:server:deleteVehicleFromDB', function(playerId, ve
         return
     end
 
-    Bridge.DeleteVehicleForPlayer(playerId, vehicleId, vehiclePlate, false)
+    playerId = math.tointeger(tonumber(playerId) or 0)
+    if not playerId or playerId < 1 or not GetPlayerName(playerId) then return end
+    local deleted, message = Bridge.DeleteVehicleForPlayer(playerId, vehicleId, vehiclePlate, false)
+    if not deleted then
+        TriggerClientEvent('peleg-admin:client:notify', src, message or 'Vehicle could not be deleted.', 'error')
+        return
+    end
 
     local adminIdentifier = Bridge.GetIdentifier(src)
     local adminName = GetPlayerName(src)
@@ -239,7 +251,7 @@ RegisterNetEvent('peleg-admin:server:deleteVehicleFromDB', function(playerId, ve
         adminName,
         'delete_vehicle',
         targetIdentifier,
-        'Deleted vehicle ID: ' .. vehicleId .. ', Plate: ' .. vehiclePlate .. ' from player: ' .. targetName
+        ('Deleted vehicle ID: %s, Plate: %s from player: %s'):format(tostring(vehicleId), tostring(vehiclePlate), targetName)
     )
 
     TriggerClientEvent('peleg-admin:client:notify', src, 'Vehicle deleted from database successfully', 'success')

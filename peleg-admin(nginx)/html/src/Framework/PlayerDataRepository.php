@@ -12,7 +12,7 @@ final class PlayerDataRepository
      * @param array<string, mixed> $config
      * @return array{items:array<int, array{key:string,value:mixed}>,red:mixed}
      */
-    public function listForLicense(\PDO $pdo, string $license, array $config = []): array
+    public function listForLicense(\PDO $pdo, string $license, array $config = [], bool $includeWarnings = false): array
     {
         $table = $this->resolveTable($pdo, $config, 'peleg_player_data');
         if ($table === null) {
@@ -64,6 +64,14 @@ final class PlayerDataRepository
             if ($key === '' && $keyCol === null) {
                 $key = 'value';
             }
+            if (!$includeWarnings) {
+                if (strcasecmp($key, 'warnings') === 0 || ($keyCol === null && !is_array($value))) {
+                    continue;
+                }
+                if (is_array($value)) {
+                    $value = $this->withoutWarnings($value);
+                }
+            }
 
             $items[] = ['key' => $key, 'value' => $value];
             if ($key === 'red') {
@@ -75,6 +83,18 @@ final class PlayerDataRepository
             'items' => $items,
             'red' => $red,
         ];
+    }
+
+    private function withoutWarnings(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if (is_string($key) && strcasecmp($key, 'warnings') === 0) {
+                unset($data[$key]);
+            } elseif (is_array($value)) {
+                $data[$key] = $this->withoutWarnings($value);
+            }
+        }
+        return $data;
     }
 
     /**
