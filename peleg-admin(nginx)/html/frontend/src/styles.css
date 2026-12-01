@@ -1,0 +1,109 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root,
+[data-theme="secureserve"] {
+  /* Theme 1 - SecureServe (Default) */
+  --bg-primary: #12141a;
+  --bg-elevated: #1a1d26;
+  --bg-hover: #22262f;
+  --bg-active: #0d0f14;
+  --bg-sidebar: #0d0f14;
+  --text-primary: #f0f2f5;
+  --text-secondary: rgba(255, 255, 255, 0.8);
+  --text-muted: rgba(255, 255, 255, 0.4);
+  --text-faint: rgba(255, 255, 255, 0.3);
+  --border-default: rgba(255, 255, 255, 0.06);
+  --border-hover: rgba(255, 255, 255, 0.14);
+  --border-focus: rgba(255, 255, 255, 0.2);
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
+}
+
+[data-theme="default"] {
+  /* Theme 2 - Classic */
+  --bg-primary: #000000;
+  --bg-elevated: #0a0a0a;
+  --bg-hover: #111111;
+  --bg-active: #171717;
+  --bg-sidebar: #000000;
+  --text-primary: #ededed;
+  --text-secondary: #888888;
+  --text-muted: #666666;
+  --text-faint: #555555;
+  --border-default: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.12);
+  --border-focus: rgba(255, 255, 255, 0.16);
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Menlo', Monaco, Consolas, monospace;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  transition: background-color 0.2s, color 0.2s;
+}
+
+::selection {
+  background: rgba(59, 130, 246, 0.3);
+}
+
+/* Scrollbar */
+[data-theme="secureserve"] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+[data-theme="secureserve"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+[data-theme="secureserve"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+}
+[data-theme="secureserve"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+[data-theme="default"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+[data-theme="default"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+[data-theme="default"] ::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 4px;
+}
+[data-theme="default"] ::-webkit-scrollbar-thumb:hover {
+  background: #444;
+}
+
+/* Panel Shadow Utility */
+@layer utilities {
+  .shadow-panel {
+    box-shadow: 
+      0 0 0 1px rgba(255, 255, 255, 0.06),
+      0 4px 6px -1px rgba(0, 0, 0, 0.3),
+      0 20px 25px -5px rgba(0, 0, 0, 0.4),
+      0 40px 60px -15px rgba(0, 0, 0, 0.5);
+  }
+}

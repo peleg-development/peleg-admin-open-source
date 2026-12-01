@@ -1,0 +1,16 @@
+/peleg-admin/configs/sv_config.lua
+/peleg-admin(nginx)/html/storage/config.php
+/peleg-admin(nginx)/html/storage/logs/
+/peleg-admin(nginx)/html/assets/
+/peleg-admin(nginx)/html/index.html
+/peleg-admin(nginx)/html/package-lock.json
+/.release/
+/SecureServe-AC/
+**/node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+*.sql.gz
+*.sql.zip
+*.fxap

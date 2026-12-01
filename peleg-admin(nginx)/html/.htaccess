@@ -1,0 +1,21 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+RewriteRule ^(?:src|storage|migrations|bin|frontend|fivem)(?:/|$) - [F,L,NC]
+
+RewriteRule ^assets/(.*)$ public/assets/$1 [END]
+RewriteRule ^public/assets/ - [END]
+
+RewriteRule ^ public/index.php [END]
+</IfModule>
+
+<IfModule mod_headers.c>
+Header set X-Content-Type-Options "nosniff"
+Header set X-Frame-Options "DENY"
+Header set Referrer-Policy "same-origin"
+Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+</IfModule>
+
+

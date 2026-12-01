@@ -1,0 +1,458 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    overflow: hidden;
+  }
+
+  input[type='number'] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer components {
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #5a6370 #16181e;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: #16181e;
+    border-radius: 999px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #6b7280, #4b5563);
+    border-radius: 999px;
+    border: 2px solid #16181e;
+    min-height: 24px;
+    background-clip: padding-box;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #9ca3af, #6b7280);
+  }
+
+  .quickmenu-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #475063 #121418;
+  }
+
+  .quickmenu-scrollbar::-webkit-scrollbar {
+    width: 12px;
+  }
+
+  .quickmenu-scrollbar::-webkit-scrollbar-track {
+    background: #121418;
+  }
+
+  .quickmenu-scrollbar::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #4b5568, #394150);
+    border-radius: 10px;
+    border: 2px solid #121418;
+  }
+
+  .quickmenu-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #5a667d, #434d5f);
+  }
+
+  .language-menu-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #4b5568 #121418;
+  }
+
+  .language-menu-scrollbar::-webkit-scrollbar {
+    width: 10px;
+  }
+
+  .language-menu-scrollbar::-webkit-scrollbar-track {
+    background: #121418;
+  }
+
+  .language-menu-scrollbar::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #4b5568, #394150);
+    border-radius: 8px;
+    border: 2px solid #121418;
+  }
+
+  .language-menu-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #5a667d, #434d5f);
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+
+}
+
+.theme-default,
+.theme-premium,
+.theme-emerald,
+.theme-sunset,
+.theme-crimson,
+.theme-ocean {
+  --theme-accent-rgb: 229 231 235;
+  --surface-0: #14161c;
+  --surface-1: #16181e;
+  --surface-2: #1e2128;
+  --surface-3: #252a32;
+  --surface-4: #2f333d;
+  --border-soft: #252830;
+  --border-outline: #2f333d;
+  --text-primary: #f8fafc;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+  --accent-primary: rgb(var(--theme-accent-rgb));
+  --accent-soft: rgba(var(--theme-accent-rgb), 0.16);
+  --accent-mid: rgba(var(--theme-accent-rgb), 0.34);
+  --accent-strong: rgba(var(--theme-accent-rgb), 0.78);
+  --accent-contrast: #091019;
+}
+
+.theme-default {
+  --theme-accent-rgb: 229 231 235;
+}
+
+.theme-premium {
+  --theme-accent-rgb: 20 184 166;
+  --surface-0: #101318;
+  --surface-1: #13161d;
+  --surface-2: #191e27;
+  --surface-3: #212731;
+  --surface-4: #2a313c;
+  --border-soft: #232a34;
+  --border-outline: #2d3641;
+}
+
+.theme-emerald {
+  --theme-accent-rgb: 16 185 129;
+  --surface-0: #121513;
+  --surface-1: #151917;
+  --surface-2: #1c211e;
+  --surface-3: #252b27;
+  --surface-4: #2f3632;
+  --border-soft: #272e2a;
+  --border-outline: #323b36;
+}
+
+.theme-sunset {
+  --theme-accent-rgb: 251 146 60;
+  --surface-0: #161410;
+  --surface-1: #1b1814;
+  --surface-2: #231f1a;
+  --surface-3: #2c2822;
+  --surface-4: #37322b;
+  --border-soft: #2f2b25;
+  --border-outline: #3c3731;
+}
+
+.theme-crimson {
+  --theme-accent-rgb: 244 63 94;
+  --surface-0: #151316;
+  --surface-1: #1a171b;
+  --surface-2: #211e22;
+  --surface-3: #2a272c;
+  --surface-4: #343137;
+  --border-soft: #2d2a2f;
+  --border-outline: #3a363c;
+}
+
+.theme-ocean {
+  --theme-accent-rgb: 59 130 246;
+  --surface-0: #10131b;
+  --surface-1: #141720;
+  --surface-2: #1a1f29;
+  --surface-3: #222832;
+  --surface-4: #2c333e;
+  --border-soft: #252c37;
+  --border-outline: #303949;
+}
+
+.theme-global,
+.theme-scope {
+  color: var(--text-primary);
+}
+
+.theme-shell {
+  border-color: var(--border-soft) !important;
+  background:
+    radial-gradient(95% 120% at 100% 0%, rgba(var(--theme-accent-rgb), 0.34), transparent 54%),
+    linear-gradient(160deg, rgba(var(--theme-accent-rgb), 0.20), transparent 42%),
+    var(--surface-0);
+  box-shadow:
+    0 24px 50px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(var(--theme-accent-rgb), 0.24);
+}
+
+.quickmenu-theme {
+  border-color: var(--border-outline) !important;
+  background:
+    radial-gradient(90% 100% at 100% 0%, rgba(var(--theme-accent-rgb), 0.22), transparent 50%),
+    var(--surface-2) !important;
+}
+
+.theme-shell header.h-14 {
+  background-color: var(--surface-1) !important;
+  border-color: var(--border-soft) !important;
+}
+
+.theme-shell main {
+  background-color: var(--surface-1) !important;
+}
+
+.theme-shell aside#sidebar {
+  background-color: var(--surface-1) !important;
+  border-color: var(--border-soft) !important;
+}
+
+.theme-shell aside#sidebar a[class*='bg-\\[\\#2a2e36\\]'] {
+  background-color: var(--accent-soft) !important;
+  border: 1px solid var(--accent-mid);
+}
+
+.theme-global .bg-\[\#14161c\], .theme-scope .bg-\[\#14161c\], .theme-global [class*='bg-\\[\\#14161c\\]'], .theme-scope [class*='bg-\\[\\#14161c\\]'] { background-color: var(--surface-0) !important; }
+.theme-global .bg-\[\#16181e\], .theme-scope .bg-\[\#16181e\], .theme-global [class*='bg-\\[\\#16181e\\]'], .theme-scope [class*='bg-\\[\\#16181e\\]'] { background-color: var(--surface-1) !important; }
+.theme-global .bg-\[\#1a1d24\], .theme-scope .bg-\[\#1a1d24\], .theme-global [class*='bg-\\[\\#1a1d24\\]'], .theme-scope [class*='bg-\\[\\#1a1d24\\]'] { background-color: var(--surface-2) !important; }
+.theme-global .bg-\[\#1e2128\], .theme-scope .bg-\[\#1e2128\], .theme-global [class*='bg-\\[\\#1e2128\\]'], .theme-scope [class*='bg-\\[\\#1e2128\\]'] { background-color: var(--surface-2) !important; }
+.theme-global .bg-\[\#252a32\], .theme-scope .bg-\[\#252a32\], .theme-global [class*='bg-\\[\\#252a32\\]'], .theme-scope [class*='bg-\\[\\#252a32\\]'] { background-color: var(--surface-3) !important; }
+.theme-global .bg-\[\#252a33\], .theme-scope .bg-\[\#252a33\] { background-color: rgba(var(--theme-accent-rgb), 0.20) !important; }
+.theme-global .bg-\[\#2a2e36\], .theme-scope .bg-\[\#2a2e36\], .theme-global [class*='bg-\\[\\#2a2e36\\]'], .theme-scope [class*='bg-\\[\\#2a2e36\\]'] { background-color: var(--surface-4) !important; }
+.theme-global .bg-\[\#2f333d\], .theme-scope .bg-\[\#2f333d\], .theme-global [class*='bg-\\[\\#2f333d\\]'], .theme-scope [class*='bg-\\[\\#2f333d\\]'] { background-color: var(--surface-4) !important; }
+.theme-global .bg-\[\#3a4049\], .theme-scope .bg-\[\#3a4049\], .theme-global [class*='bg-\\[\\#3a4049\\]'], .theme-scope [class*='bg-\\[\\#3a4049\\]'] { background-color: var(--accent-mid) !important; }
+.theme-global .bg-\[\#111318\], .theme-scope .bg-\[\#111318\], .theme-global [class*='bg-\\[\\#111318\\]'], .theme-scope [class*='bg-\\[\\#111318\\]'] { background-color: rgba(0, 0, 0, 0.26) !important; }
+
+.theme-global .hover\:bg-\[\#252a33\]:hover, .theme-scope .hover\:bg-\[\#252a33\]:hover { background-color: rgba(var(--theme-accent-rgb), 0.28) !important; }
+.theme-global .hover\:bg-\[\#2a2e36\]:hover, .theme-scope .hover\:bg-\[\#2a2e36\]:hover { background-color: rgba(var(--theme-accent-rgb), 0.24) !important; }
+.theme-global .hover\:bg-\[\#2f333d\]:hover, .theme-scope .hover\:bg-\[\#2f333d\]:hover { background-color: rgba(var(--theme-accent-rgb), 0.30) !important; }
+.theme-global .hover\:bg-\[\#1f2229\]:hover, .theme-scope .hover\:bg-\[\#1f2229\]:hover { background-color: rgba(var(--theme-accent-rgb), 0.22) !important; }
+
+.theme-global .border-\[\#252830\], .theme-scope .border-\[\#252830\], .theme-global [class*='border-\\[\\#252830\\]'], .theme-scope [class*='border-\\[\\#252830\\]'] { border-color: var(--border-soft) !important; }
+.theme-global .border-\[\#2f333d\], .theme-scope .border-\[\#2f333d\], .theme-global [class*='border-\\[\\#2f333d\\]'], .theme-scope [class*='border-\\[\\#2f333d\\]'] { border-color: var(--border-outline) !important; }
+.theme-global .border-\[\#3a4049\], .theme-scope .border-\[\#3a4049\], .theme-global [class*='border-\\[\\#3a4049\\]'], .theme-scope [class*='border-\\[\\#3a4049\\]'] { border-color: var(--accent-mid) !important; }
+.theme-global .hover\:border-\[\#3a4049\]:hover, .theme-scope .hover\:border-\[\#3a4049\]:hover { border-color: var(--accent-mid) !important; }
+.theme-global .border-white, .theme-scope .border-white { border-color: var(--accent-primary) !important; }
+.theme-global .border-white\/10, .theme-scope .border-white\/10 { border-color: rgba(var(--theme-accent-rgb), 0.14) !important; }
+.theme-global .border-white\/20, .theme-scope .border-white\/20 { border-color: rgba(var(--theme-accent-rgb), 0.24) !important; }
+.theme-global .border-white\/30, .theme-scope .border-white\/30 { border-color: var(--accent-mid) !important; }
+.theme-global .border-white\/40, .theme-scope .border-white\/40 { border-color: var(--accent-strong) !important; }
+.theme-global .border-white\/50, .theme-scope .border-white\/50 { border-color: rgba(var(--theme-accent-rgb), 0.56) !important; }
+.theme-global .hover\:border-white\/50:hover, .theme-scope .hover\:border-white\/50:hover { border-color: rgba(var(--theme-accent-rgb), 0.56) !important; }
+.theme-global .hover\:border-white\/20:hover, .theme-scope .hover\:border-white\/20:hover { border-color: rgba(var(--theme-accent-rgb), 0.24) !important; }
+.theme-global .border-t-white, .theme-scope .border-t-white { border-top-color: var(--accent-primary) !important; }
+.theme-global .focus\:border-white:focus, .theme-scope .focus\:border-white:focus { border-color: var(--border-outline) !important; }
+.theme-global .focus\:border-white\/50:focus, .theme-scope .focus\:border-white\/50:focus { border-color: var(--border-outline) !important; }
+
+.theme-global .text-white, .theme-scope .text-white { color: var(--text-primary) !important; }
+.theme-global .text-\[\#d1d5db\], .theme-scope .text-\[\#d1d5db\] { color: var(--text-primary) !important; }
+.theme-global .text-\[\#e5e7eb\], .theme-scope .text-\[\#e5e7eb\] { color: var(--text-primary) !important; }
+.theme-global .text-\[\#9ca3af\], .theme-scope .text-\[\#9ca3af\], .theme-global [class*='text-\\[\\#9ca3af\\]'], .theme-scope [class*='text-\\[\\#9ca3af\\]'] { color: var(--text-secondary) !important; }
+.theme-global .text-\[\#6b7280\], .theme-scope .text-\[\#6b7280\], .theme-global [class*='text-\\[\\#6b7280\\]'], .theme-scope [class*='text-\\[\\#6b7280\\]'] { color: var(--text-muted) !important; }
+.theme-global .hover\:text-white:hover, .theme-scope .hover\:text-white:hover { color: var(--text-primary) !important; }
+
+.theme-global .bg-white:not(.rounded-full), .theme-scope .bg-white:not(.rounded-full),
+.theme-global button[class~='bg-white'], .theme-scope button[class~='bg-white'] {
+  background-color: var(--accent-primary) !important;
+  color: var(--accent-contrast) !important;
+}
+
+.theme-global .text-black, .theme-scope .text-black { color: var(--accent-contrast) !important; }
+
+.theme-global .bg-white\/10, .theme-scope .bg-white\/10 { background-color: var(--accent-soft) !important; }
+.theme-global .hover\:bg-gray-200:hover, .theme-scope .hover\:bg-gray-200:hover,
+.theme-global .hover\:bg-gray-300:hover, .theme-scope .hover\:bg-gray-300:hover {
+  background-color: var(--accent-primary) !important;
+  filter: brightness(1.08);
+}
+
+.theme-global .bg-blue-600, .theme-scope .bg-blue-600,
+.theme-global .bg-blue-700, .theme-scope .bg-blue-700,
+.theme-global .hover\:bg-blue-700:hover, .theme-scope .hover\:bg-blue-700:hover,
+.theme-global .hover\:bg-blue-600:hover, .theme-scope .hover\:bg-blue-600:hover,
+.theme-global .bg-green-600, .theme-scope .bg-green-600,
+.theme-global .bg-cyan-600, .theme-scope .bg-cyan-600,
+.theme-global .bg-cyan-500, .theme-scope .bg-cyan-500,
+.theme-global .bg-purple-600, .theme-scope .bg-purple-600,
+.theme-global .hover\:bg-purple-700:hover, .theme-scope .hover\:bg-purple-700:hover {
+  background-color: var(--accent-primary) !important;
+}
+
+.theme-global .text-blue-400, .theme-scope .text-blue-400,
+.theme-global .text-indigo-400, .theme-scope .text-indigo-400,
+.theme-global .text-cyan-400, .theme-scope .text-cyan-400 {
+  color: var(--accent-primary) !important;
+}
+
+.theme-global input,
+.theme-global textarea,
+.theme-global select,
+.theme-scope input,
+.theme-scope textarea,
+.theme-scope select {
+  color: var(--text-primary);
+  border-color: var(--border-outline);
+}
+
+.theme-global input::placeholder,
+.theme-global textarea::placeholder,
+.theme-scope input::placeholder,
+.theme-scope textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.theme-global input:focus,
+.theme-global textarea:focus,
+.theme-global select:focus,
+.theme-scope input:focus,
+.theme-scope textarea:focus,
+.theme-scope select:focus {
+  border-color: var(--border-outline) !important;
+  box-shadow: none !important;
+  outline: none;
+}
+
+/* Keep search fields neutral in all themes (no bright/white focus ring). */
+.theme-global input[data-search-input='true'],
+.theme-global input.search-input,
+.theme-scope input[data-search-input='true'],
+.theme-scope input.search-input {
+  border-color: var(--border-outline) !important;
+}
+
+.theme-global input[data-search-input='true']:focus,
+.theme-global input.search-input:focus,
+.theme-scope input[data-search-input='true']:focus,
+.theme-scope input.search-input:focus {
+  border-color: var(--border-outline) !important;
+  box-shadow: none !important;
+}
+
+.theme-global .shadow-xl, .theme-scope .shadow-xl,
+.theme-global .shadow-2xl, .theme-scope .shadow-2xl,
+.theme-global .shadow-lg, .theme-scope .shadow-lg {
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(var(--theme-accent-rgb), 0.20) !important;
+}
+
+.theme-global .custom-scrollbar,
+.theme-scope .custom-scrollbar {
+  scrollbar-color: rgba(var(--theme-accent-rgb), 0.64) var(--surface-1);
+}
+
+.theme-global .custom-scrollbar::-webkit-scrollbar-track,
+.theme-scope .custom-scrollbar::-webkit-scrollbar-track {
+  background: var(--surface-1);
+}
+
+.theme-global .custom-scrollbar::-webkit-scrollbar-thumb,
+.theme-scope .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--theme-accent-rgb), 0.72),
+    var(--surface-4)
+  );
+}
+
+.theme-global .quickmenu-scrollbar,
+.theme-scope .quickmenu-scrollbar {
+  scrollbar-color: rgba(var(--theme-accent-rgb), 0.74) var(--surface-1);
+}
+
+.theme-global .quickmenu-scrollbar::-webkit-scrollbar-track,
+.theme-scope .quickmenu-scrollbar::-webkit-scrollbar-track {
+  background: var(--surface-1);
+}
+
+.theme-global .quickmenu-scrollbar::-webkit-scrollbar-thumb,
+.theme-scope .quickmenu-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--theme-accent-rgb), 0.78),
+    var(--surface-4)
+  );
+  border-color: var(--surface-1);
+}
+
+.theme-global .language-menu-scrollbar,
+.theme-scope .language-menu-scrollbar {
+  scrollbar-color: rgba(var(--theme-accent-rgb), 0.7) var(--surface-1);
+}
+
+.theme-global .language-menu-scrollbar::-webkit-scrollbar-track,
+.theme-scope .language-menu-scrollbar::-webkit-scrollbar-track {
+  background: var(--surface-1);
+}
+
+.theme-global .language-menu-scrollbar::-webkit-scrollbar-thumb,
+.theme-scope .language-menu-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--theme-accent-rgb), 0.72),
+    var(--surface-4)
+  );
+  border-color: var(--surface-1);
+}
+
+.theme-overlay {
+  background: rgba(16, 18, 24, 0.92);
+  border-color: rgba(var(--theme-accent-rgb), 0.5);
+  color: #e2e8f0;
+}
+
+.quick-toggle-track {
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(71, 85, 105, 0.42);
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.quick-toggle-track-off {
+  background: rgba(71, 85, 105, 0.35);
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+.quick-toggle-track-on {
+  background: linear-gradient(180deg, #22c55e, #16a34a);
+  border-color: rgba(34, 197, 94, 0.9);
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.24);
+}
+
+.theme-default .quick-toggle-track-on {
+  background: linear-gradient(180deg, #22c55e, #15803d);
+}
+
+.quick-toggle-knob {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.55);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
