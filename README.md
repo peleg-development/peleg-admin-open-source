@@ -8,6 +8,10 @@ Peleg Admin is an MIT-licensed FiveM administration panel. It includes in-game p
 
 [Download the latest release](https://github.com/peleg-development/peleg-admin-open-source/releases/latest)
 
+## Preview
+
+[![Watch the Peleg Admin preview on YouTube](https://i.ytimg.com/vi/mR9BPSUhq7g/hqdefault.jpg)](https://www.youtube.com/watch?v=mR9BPSUhq7g)
+
 ## Install on FiveM
 
 1. Run a current FiveM server artifact with OneSync and a MySQL or MariaDB database. Install and configure your framework, inventory, [oxmysql](https://github.com/overextended/oxmysql), and [ox_lib](https://github.com/overextended/ox_lib).
