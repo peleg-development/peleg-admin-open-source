@@ -1,7 +1,3 @@
-## CaesarGuard
-
-CaesarGuard is a FiveM and RedM anti-cheat with server-side protection and a dashboard for reviewing detection evidence. [Learn more at CaesarGuard](https://caesarguard.com/)
-
 # Peleg Admin
 
 Peleg Admin is an MIT-licensed FiveM administration panel. It includes in-game player management, reports, moderation, vehicles, audit logs, and an optional browser-based panel.
